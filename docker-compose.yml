@@ -111,7 +111,7 @@ services:
 
   inscripciones-service:
     build:
-      context: ./microservices/inscripciones-service
+      context: ./backend/microservices/inscripciones-service
       dockerfile: Dockerfile
     container_name: cle-inscripciones-service
     restart: unless-stopped
