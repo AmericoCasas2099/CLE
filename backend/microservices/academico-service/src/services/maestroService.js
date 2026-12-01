@@ -57,13 +57,31 @@ async function modificar(maestroId, cambios) {
   return repo.modificar(maestroId, cambios);
 }
 
-async function cambiarEstatus(maestroId, estatusId) {
-  const estatus = await repo.obtenerEstatus(estatusId);
-  if (!estatus || !["Activo", "Inactivo"].includes(estatus.nombre)) {
-    throw errorHttp(400, "ESTATUS_INVALIDO", "El estatus académico debe ser Activo o Inactivo");
+async function cambiarEstatus(maestroId, estatusNuevo) {
+  if (!["Activo", "Inactivo"].includes(estatusNuevo)) {
+    throw errorHttp(400, "ESTATUS_INVALIDO", "El estatus debe ser Activo o Inactivo");
   }
-  await obtener(maestroId);
-  return repo.cambiarEstatus(maestroId, estatusId);
+
+  const maestroActual = await obtener(maestroId);
+  if (maestroActual.estatus === estatusNuevo) return maestroActual;
+
+  const estatus = await repo.obtenerEstatusPorNombre(estatusNuevo);
+  if (!estatus) {
+    throw errorHttp(500, "ESTATUS_NO_CONFIGURADO", `No existe el estatus académico ${estatusNuevo}`);
+  }
+
+  // No inhabilitar a un Maestro con grupos abiertos de periodos activos.
+  // Una respuesta de error o un servicio inaccesible bloquean la baja.
+  if (estatusNuevo === "Inactivo") {
+    const { consultarGruposActivosMaestro } = require("../integraciones");
+    const asignaciones = await consultarGruposActivosMaestro(maestroId);
+    if (asignaciones.tiene_grupos_activos) {
+      throw errorHttp(409, "MAESTRO_CON_GRUPOS_ACTIVOS",
+        "No se puede inhabilitar al maestro porque tiene grupos activos asignados");
+    }
+  }
+
+  return repo.cambiarEstatus(maestroId, estatus.estatus_id);
 }
 
 

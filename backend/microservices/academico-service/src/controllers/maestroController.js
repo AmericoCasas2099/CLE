@@ -22,7 +22,7 @@ const modificarSchema = crearSchema.omit({ usuario_id: true }).partial().refine(
 );
 
 const estatusSchema = z.object({
-  estatus_id: z.number().int().positive()
+  estatus: z.enum(["Activo", "Inactivo"])
 }).strict();
 
 const idSchema = z.coerce.number().int().positive();
@@ -228,8 +228,8 @@ async function modificar(req, res) {
 async function cambiarEstatus(req, res) {
   try {
     const id = validar(idSchema, req.params.id);
-    const { estatus_id } = validar(estatusSchema, req.body);
-    return res.json({ maestro: await service.cambiarEstatus(id, estatus_id) });
+    const { estatus } = validar(estatusSchema, req.body);
+    return res.json({ maestro: await service.cambiarEstatus(id, estatus) });
   } catch (error) { return manejarError(error, res); }
 }
 

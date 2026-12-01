@@ -87,6 +87,14 @@ async function obtenerEstatus(estatusId) {
   return resultado.rows[0] || null;
 }
 
+async function obtenerEstatusPorNombre(nombre) {
+  const resultado = await pool.query(
+    "SELECT estatus_id, nombre FROM public.estatus_academico WHERE nombre = $1",
+    [nombre]
+  );
+  return resultado.rows[0] || null;
+}
+
 async function crearPerfilPropio(usuarioId, datos) {
   const resultado = await pool.query(
       `INSERT INTO public.maestro (
@@ -122,4 +130,4 @@ async function crearPerfilPropio(usuarioId, datos) {
 
 
 module.exports = { crear, listar, obtenerPorId, obtenerPorUsuarioId, modificar, cambiarEstatus, obtenerEstatus,
-                   crearPerfilPropio};
+                   crearPerfilPropio, obtenerEstatusPorNombre};
