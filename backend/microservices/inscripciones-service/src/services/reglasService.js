@@ -163,6 +163,19 @@ async function validarHorario(datos, auth, actualId = null) {
     }
 }
 
+// Validación de formato para programación transaccional.
+function validarHorarioBasico(datos) {
+    if (!DIAS_PERMITIDOS.includes(datos.dia_semana)) {
+        throw fallo(400, 'DIA_NO_PERMITIDO', 'Solo se permiten clases de lunes a sábado');
+    }
+    const inicio = segundos(datos.hora_inicio);
+    const fin = segundos(datos.hora_fin);
+    if (!Number.isFinite(inicio) || !Number.isFinite(fin) || inicio < HORA_MINIMA ||
+        fin > HORA_MAXIMA || fin <= inicio) {
+        throw fallo(400, 'HORARIO_INVALIDO', 'El horario debe estar entre 07:00 y 21:00 y tener duración positiva');
+    }
+}
+
 // IDENTIFICAR TIPO DE ALUMNO
 function obtenerTipoAlumno(alumno) {
     const tipo = alumno.tipo_alumno;
@@ -249,5 +262,6 @@ module.exports = {
     validarPeriodo,
     validarGrupo,
     validarHorario,
+    validarHorarioBasico,
     validarInscripcion
 };

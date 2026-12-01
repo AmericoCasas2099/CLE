@@ -4,6 +4,7 @@ const {fallo,id,parse,handler}=require("../utils/http");
 const reglas=require("../services/reglasService");
 const {enriquecerGrupos}=require("../services/gruposEnriquecidosService");
 const cierre=require("../services/cierreService");
+const programacion=require("../services/programacionService");
 const run={
  periodo:reglas.validarPeriodo,grupo:reglas.validarGrupo,horario:reglas.validarHorario
 };
@@ -35,8 +36,10 @@ function crud(tabla) {
   res.json({[tabla==="periodo"?"periodos":"horarios"]:d.datos,total:d.total,pagina,limite});
  });
  const crear=handler(async(req,res)=>{
-  const datos=parse(schemas[tabla],req.body);await valido(tabla,datos,req);
-  const creado=await repo.crear(tabla,datos);
+  const datos=parse(schemas[tabla],req.body);
+  if(tabla==="periodo") await valido(tabla,datos,req);
+  const creado=tabla==="grupo"?await programacion.crearGrupo(datos,req.headers.authorization):
+    tabla==="horario"?await programacion.crearHorario(datos,req.headers.authorization):await repo.crear(tabla,datos);
   if(tabla==="grupo") {
    const detalles=await enriquecerGrupos([creado],req.headers.authorization);
    return res.status(201).json({grupo:detalles.grupos[0],advertencias:detalles.advertencias});
@@ -58,8 +61,9 @@ function crud(tabla) {
       throw fallo(409,'GRUPO_CERRADO','No se puede modificar un grupo cerrado o su periodo');
     }
   }
-  await valido(tabla,datos,req,anterior);
-  const r=await repo.modificar(tabla,n,datos);
+  if(tabla==="periodo")await valido(tabla,datos,req,anterior);
+  const r=tabla==="grupo"?await programacion.modificarGrupo(n,datos,req.headers.authorization):
+    tabla==="horario"?await programacion.modificarHorario(n,datos,req.headers.authorization):await repo.modificar(tabla,n,datos);
   if(tabla==="grupo") {
    const detalles=await enriquecerGrupos([r],req.headers.authorization);
    return res.json({grupo:detalles.grupos[0],advertencias:detalles.advertencias});
