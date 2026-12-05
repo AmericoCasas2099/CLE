@@ -8,6 +8,13 @@ module.exports = (err,req,res,next) => {
     "22P02":[400,"FORMATO_INVALIDO","Formato no válido"],
     "22007":[400,"FECHA_INVALIDA","Fecha u hora no válida"]
   };
+  // PostgreSQL protege la unicidad global de clave_grupo en POST y PATCH.
+  if (err.code === "23505" && err.constraint === "uq_grupo_clave") {
+    return res.status(409).json({
+      error: "GRUPO_DUPLICADO",
+      mensaje: "Ya existe un grupo registrado con esa clave"
+    });
+  }
   const d=erroresDB[err.code];
   if(d) return res.status(d[0]).json({error:d[1],mensaje:d[2]});
   if(err.status) return res.status(err.status).json({error:err.codigo,mensaje:err.message,...(err.detalles?{detalles:err.detalles}:{})});

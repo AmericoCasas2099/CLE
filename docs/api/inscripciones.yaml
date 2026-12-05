@@ -1,0 +1,1803 @@
+openapi: 3.0.3
+info:
+  title: CLE — API de Inscripciones
+  version: 1.3.0
+  description: Contrato OpenAPI del microservicio de inscripciones del CLE. Basado en las rutas y validaciones
+    del código compartido. Incluye consultas por grupo, captura U1–U10, cierre individual/grupal/de periodo,
+    y reapertura de pruebas. Las respuestas de grupos pueden incluir advertencias cuando los microservicios
+    externos no responden.
+servers:
+- url: https://aircraft-sept-maker-mug.trycloudflare.com
+  description: Gateway de pruebas Cloudflare (URL temporal)
+- url: http://localhost:3003
+  description: Servicio local
+tags:
+  - name: Salud
+    description: Estado del servicio
+  - name: Periodos
+    description: Gestión y cierre de periodos escolares
+  - name: Grupos
+    description: Gestión de grupos, consulta de alumnos y evaluaciones
+  - name: Horarios
+    description: Días y horas de clases
+  - name: Inscripciones
+    description: Alta, consulta y cambio administrativo de inscripciones
+  - name: Calificaciones
+    description: Captura U1–U10 y consulta de promedios
+paths:
+  /health:
+    get:
+      tags:
+        - Salud
+      summary: Comprobar estado del servicio
+      operationId: get_health
+      security: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  servicio:
+                    type: string
+                  estado:
+                    type: string
+                required:
+                  - servicio
+                  - estado
+                additionalProperties: false
+  /api/v1/periodos:
+    get:
+      tags:
+        - Periodos
+      summary: Listar periodos
+      operationId: get_periodos
+      description: 'Roles: Administrador, Maestro y Alumno.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  periodos:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Periodo'
+                  total:
+                    type: integer
+                  pagina:
+                    type: integer
+                  limite:
+                    type: integer
+                required:
+                  - periodos
+                  - total
+                  - pagina
+                  - limite
+                additionalProperties: false
+        '400': &id001
+          description: Solicitud inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401': &id002
+          description: Autenticación requerida o inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403': &id003
+          description: Acceso denegado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404': &id004
+          description: Recurso no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409': &id005
+          description: Conflicto con el estado del recurso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502': &id006
+          description: Respuesta inválida de un servicio externo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503': &id007
+          description: Servicio no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - &id009
+          $ref: '#/components/parameters/Pagina'
+        - &id010
+          $ref: '#/components/parameters/Limite'
+        - name: estatus
+          in: query
+          schema:
+            $ref: '#/components/schemas/EstatusActivo'
+    post:
+      tags:
+        - Periodos
+      summary: Crear periodo
+      operationId: post_periodos
+      description: 'Roles: Administrador.'
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Recurso creado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  periodo:
+                    $ref: '#/components/schemas/Periodo'
+                required:
+                  - periodo
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeriodoCrear'
+  /api/v1/periodos/{id}:
+    get:
+      tags:
+        - Periodos
+      summary: Consultar periodo por ID
+      operationId: get_periodos_id
+      description: 'Roles: Administrador, Maestro y Alumno.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  periodo:
+                    $ref: '#/components/schemas/Periodo'
+                required:
+                  - periodo
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      parameters: &id008
+        - &id011
+          $ref: '#/components/parameters/Id'
+    patch:
+      tags:
+        - Periodos
+      summary: Modificar datos del periodo
+      operationId: patch_periodos_id
+      description: 'Roles: Administrador. No permite modificar un periodo cerrado ni cambiar estatus desde
+        esta ruta.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  periodo:
+                    $ref: '#/components/schemas/Periodo'
+                required:
+                  - periodo
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeriodoModificar'
+      parameters: *id008
+  /api/v1/periodos/{id}/estatus:
+    patch:
+      tags:
+        - Periodos
+      summary: Finalizar o reabrir periodo
+      operationId: patch_periodos_id_estatus
+      description: 'Roles: Administrador. Inactivo: finaliza inscripciones Inscrito/En curso, nota final AVG
+        o 0 si no hay notas, asigna Aprobado (>=70) o Reprobado y fija fecha_cierre. Activo: reapertura habilitada
+        en pruebas con PERMITIR_REAPERTURA_PERIODOS=true; no cambia resultados individuales.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CierrePeriodo'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EstatusGrupoPeriodoCambiar'
+      parameters: *id008
+  /api/v1/grupos:
+    get:
+      tags:
+        - Grupos
+      summary: Listar grupos con información descriptiva
+      operationId: get_grupos
+      description: 'Roles: Administrador, Maestro y Alumno. Devuelve advertencias si falla una consulta de
+        enriquecimiento opcional a otros servicios.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaGrupos'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      parameters:
+        - *id009
+        - *id010
+        - name: estatus
+          in: query
+          schema:
+            $ref: '#/components/schemas/EstatusActivo'
+        - name: periodo_id
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: maestro_id
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: campus_id
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+    post:
+      tags:
+        - Grupos
+      summary: Crear grupo
+      operationId: post_grupos
+      description: 'Roles: Administrador.'
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Recurso creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaGrupo'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrupoCrear'
+  /api/v1/grupos/mis-grupos:
+    get:
+      tags:
+        - Grupos
+      summary: Listar grupos del Maestro autenticado
+      operationId: get_grupos_mis_grupos
+      description: 'Roles: Maestro.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaGrupos'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      parameters:
+        - *id009
+        - *id010
+  /api/v1/grupos/{id}:
+    get:
+      tags:
+        - Grupos
+      summary: Consultar grupo
+      operationId: get_grupos_id
+      description: 'Roles: Administrador, Maestro y Alumno.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaGrupo'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      parameters: *id008
+    patch:
+      tags:
+        - Grupos
+      summary: Modificar grupo
+      operationId: patch_grupos_id
+      description: 'Roles: Administrador. No se modifica estatus por esta ruta ni se permite editar grupos
+        cerrados.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaGrupo'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrupoModificar'
+      parameters: *id008
+  /api/v1/grupos/{id}/estatus:
+    patch:
+      tags:
+        - Grupos
+      summary: Activar o inactivar grupo
+      operationId: patch_grupos_id_estatus
+      description: 'Roles: Administrador. Distinto del cierre académico.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaGrupo'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EstatusGrupoPeriodoCambiar'
+      parameters: *id008
+  /api/v1/grupos/{id}/finalizar:
+    patch:
+      tags:
+        - Grupos
+      summary: Finalizar evaluaciones pendientes de un grupo
+      operationId: patch_grupos_id_finalizar
+      description: 'Roles: Maestro asignado. Cierra pendientes en una transacción. Alumnos en Baja y resultados
+        ya finalizados conservan estatus.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CierreGrupo'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      parameters: *id008
+  /api/v1/grupos/{id}/reabrir:
+    patch:
+      tags:
+        - Grupos
+      summary: Reabrir evaluaciones de grupo
+      operationId: patch_grupos_id_reabrir
+      description: 'Roles: Maestro asignado. No reabre individualmente las evaluaciones ni borra U1–U10.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  grupo:
+                    $ref: '#/components/schemas/Grupo'
+                additionalProperties: true
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      parameters: *id008
+  /api/v1/grupos/{id}/calificaciones:
+    get:
+      tags:
+        - Calificaciones
+      summary: Listar calificaciones U1–U10 de cada alumno del grupo
+      operationId: get_grupos_id_calificaciones
+      description: 'Roles: Administrador o Maestro asignado.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  grupo_id:
+                    type: integer
+                  clave_grupo:
+                    type: string
+                  periodo_id:
+                    type: integer
+                  alumnos:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NotaPorGrupo'
+                  total:
+                    type: integer
+                required:
+                  - grupo_id
+                  - clave_grupo
+                  - periodo_id
+                  - alumnos
+                  - total
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      parameters: *id008
+  /api/v1/grupos/{id}/alumnos:
+    get:
+      tags:
+        - Grupos
+      summary: Listar alumnos inscritos con su perfil académico
+      operationId: get_grupos_id_alumnos
+      description: 'Roles: Administrador o Maestro asignado. Enriquecimiento interno mediante ACADEMICO_SERVICE_URL
+        y CLE_INTERNAL_API_KEY.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  grupo_id:
+                    type: integer
+                  clave_grupo:
+                    type: string
+                  alumnos:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AlumnoGrupo'
+                  total:
+                    type: integer
+                  pagina:
+                    type: integer
+                  limite:
+                    type: integer
+                required:
+                  - grupo_id
+                  - clave_grupo
+                  - alumnos
+                  - total
+                  - pagina
+                  - limite
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      parameters:
+        - *id011
+        - $ref: '#/components/parameters/Pagina'
+        - $ref: '#/components/parameters/LimiteAlumnos'
+        - name: estatus
+          in: query
+          schema:
+            $ref: '#/components/schemas/EstatusInscripcion'
+  /api/v1/horarios:
+    get:
+      tags:
+        - Horarios
+      summary: Listar horarios
+      operationId: get_horarios
+      description: 'Roles: Administrador, Maestro y Alumno.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  horarios:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Horario'
+                  total:
+                    type: integer
+                  pagina:
+                    type: integer
+                  limite:
+                    type: integer
+                required:
+                  - horarios
+                  - total
+                  - pagina
+                  - limite
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      parameters:
+        - *id009
+        - *id010
+        - name: grupo_id
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: salon_id
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: dia_semana
+          in: query
+          schema:
+            type: string
+            enum:
+              - Lunes
+              - Martes
+              - Miércoles
+              - Jueves
+              - Viernes
+              - Sábado
+    post:
+      tags:
+        - Horarios
+      summary: Registrar horario para un día
+      operationId: post_horarios
+      description: 'Roles: Administrador. Un registro por día. No se permite domingo ni horarios fuera de 07:00–21:00;
+        comprueba salón, campus y empalmes.'
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Recurso creado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  horario:
+                    $ref: '#/components/schemas/Horario'
+                required:
+                  - horario
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HorarioCrear'
+  /api/v1/horarios/{id}:
+    get:
+      tags:
+        - Horarios
+      summary: Consultar horario
+      operationId: get_horarios_id
+      description: 'Roles: Administrador, Maestro y Alumno.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  horario:
+                    $ref: '#/components/schemas/Horario'
+                required:
+                  - horario
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      parameters: *id008
+    patch:
+      tags:
+        - Horarios
+      summary: Modificar horario
+      operationId: patch_horarios_id
+      description: 'Roles: Administrador.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  horario:
+                    $ref: '#/components/schemas/Horario'
+                required:
+                  - horario
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HorarioModificar'
+      parameters: *id008
+  /api/v1/inscripciones:
+    get:
+      tags:
+        - Inscripciones
+      summary: Listar inscripciones
+      operationId: get_inscripciones
+      description: 'Roles: Administrador; Maestro únicamente con grupo_id de su grupo.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaInscripciones'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      parameters:
+        - *id009
+        - *id010
+        - name: grupo_id
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: alumno_id
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: estatus
+          in: query
+          schema:
+            $ref: '#/components/schemas/EstatusInscripcion'
+    post:
+      tags:
+        - Inscripciones
+      summary: Inscribir alumno en grupo
+      operationId: post_inscripciones
+      description: 'Roles: Administrador. Requiere grupo y periodo activos, cupo, alumno existente y semestre
+        para alumno interno.'
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Recurso creado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  inscripcion:
+                    $ref: '#/components/schemas/Inscripcion'
+                required:
+                  - inscripcion
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InscripcionCrear'
+  /api/v1/inscripciones/calificaciones-finales:
+    get:
+      tags:
+        - Calificaciones
+      summary: Listar calificaciones finales y promedios por grupo o periodo
+      operationId: get_inscripciones_calificaciones_finales
+      description: 'Roles: Administrador o Maestro (solo sus grupos).'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  calificaciones:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CalificacionLista'
+                  total:
+                    type: integer
+                  pagina:
+                    type: integer
+                  limite:
+                    type: integer
+                required:
+                  - calificaciones
+                  - total
+                  - pagina
+                  - limite
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      parameters:
+        - *id009
+        - *id010
+        - name: grupo_id
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: periodo_id
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: estatus
+          in: query
+          schema:
+            $ref: '#/components/schemas/EstatusInscripcion'
+  /api/v1/inscripciones/{id}:
+    get:
+      tags:
+        - Inscripciones
+      summary: Consultar inscripción
+      operationId: get_inscripciones_id
+      description: 'Roles: Administrador o Maestro asignado.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  inscripcion:
+                    $ref: '#/components/schemas/Inscripcion'
+                required:
+                  - inscripcion
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      parameters: *id008
+  /api/v1/inscripciones/{id}/estatus:
+    patch:
+      tags:
+        - Inscripciones
+      summary: Cambiar estatus administrativo de inscripción
+      operationId: patch_inscripciones_id_estatus
+      description: 'Roles: Administrador. No admite Aprobado/Reprobado, que se asignan mediante finalizar.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  inscripcion:
+                    $ref: '#/components/schemas/Inscripcion'
+                required:
+                  - inscripcion
+                additionalProperties: false
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EstatusInscripcionCambiar'
+      parameters: *id008
+  /api/v1/inscripciones/{id}/finalizar:
+    patch:
+      tags:
+        - Inscripciones
+      summary: Finalizar evaluación individual
+      operationId: patch_inscripciones_id_finalizar
+      description: 'Roles: Maestro asignado. Mínima aprobatoria 70. Sin notas, guarda 0 y asigna Reprobado.
+        Solo en periodo y grupo abiertos.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CierreAlumno'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      parameters: *id008
+  /api/v1/inscripciones/{id}/reabrir:
+    patch:
+      tags:
+        - Inscripciones
+      summary: Reabrir evaluación individual
+      operationId: patch_inscripciones_id_reabrir
+      description: 'Roles: Maestro asignado. Cambia a En curso, limpia calificacion_final, conserva notas U1–U10.
+        Grupo y periodo abiertos.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CierreAlumno'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      parameters: *id008
+  /api/v1/inscripciones/{id}/calificaciones:
+    get:
+      tags:
+        - Calificaciones
+      summary: Consultar U1–U10 de una inscripción
+      operationId: get_inscripciones_id_calificaciones
+      description: 'Roles: Administrador o Maestro asignado.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetalleCalificaciones'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      parameters: *id008
+    put:
+      tags:
+        - Calificaciones
+      summary: Registrar o sustituir una calificación por unidad
+      operationId: put_inscripciones_id_calificaciones
+      description: 'Roles: Maestro asignado. Solo inscripciones Inscrito/En curso, con grupo y periodo abiertos.
+        Nota 0 participa en el promedio; sin notas => promedio null.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  inscripcion_id:
+                    type: integer
+                  calificacion:
+                    type: object
+                    properties:
+                      calificacion_id:
+                        type: integer
+                      numero_unidad:
+                        type: integer
+                      calificacion:
+                        type: number
+                      registrado_por:
+                        type: integer
+                    additionalProperties: true
+                  unidades_calificadas:
+                    type: integer
+                  promedio_actual:
+                    type: number
+                    nullable: true
+                additionalProperties: true
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalificacionPut'
+      parameters: *id008
+  /api/v1/inscripciones/{id}/calificacion-final:
+    get:
+      tags:
+        - Calificaciones
+      summary: Consultar promedio o calificación final individual
+      operationId: get_inscripciones_id_calificacion_final
+      description: 'Roles: Administrador o Maestro asignado. Si evaluación finalizada, calificacion_final proviene
+        de inscripcion; de lo contrario se muestra promedio provisional de vw_promedio_alumnos.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud exitosa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalificacionFinalIndividual'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '502': *id006
+        '503': *id007
+      parameters: *id008
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT HS256 emitido por usuarios-service. Claims sub, rol, issuer cle-usuarios-service, audience
+        cle-api.
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: Identificador entero positivo
+      schema:
+        type: integer
+        minimum: 1
+    GrupoId:
+      name: id
+      in: path
+      required: true
+      description: ID de grupo
+      schema:
+        type: integer
+        minimum: 1
+    InscripcionId:
+      name: id
+      in: path
+      required: true
+      description: ID de inscripción
+      schema:
+        type: integer
+        minimum: 1
+    Pagina:
+      name: pagina
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limite:
+      name: limite
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
+    LimiteAlumnos:
+      name: limite
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        mensaje:
+          type: string
+        detalles:
+          type: array
+          items:
+            type: object
+            properties:
+              campo:
+                type: string
+              mensaje:
+                type: string
+            additionalProperties: false
+      required:
+        - error
+      additionalProperties: true
+    Paginacion:
+      type: object
+      properties:
+        total:
+          type: integer
+        pagina:
+          type: integer
+        limite:
+          type: integer
+      required:
+        - total
+        - pagina
+        - limite
+      additionalProperties: true
+    EstatusActivo:
+      type: string
+      enum:
+        - Activo
+        - Inactivo
+    EstatusInscripcion:
+      type: string
+      enum:
+        - Inscrito
+        - En curso
+        - Aprobado
+        - Reprobado
+        - Baja
+    Periodo:
+      type: object
+      properties:
+        periodo_id:
+          type: integer
+        nombre:
+          type: string
+        fecha_inicio:
+          type: string
+          format: date-time
+          description: PostgreSQL puede devolver fechas en formato ISO 8601
+        fecha_fin:
+          type: string
+          format: date-time
+        estatus:
+          $ref: '#/components/schemas/EstatusActivo'
+        fecha_cierre:
+          type: string
+          format: date-time
+          nullable: true
+      additionalProperties: true
+    PeriodoCrear:
+      type: object
+      properties: &id012
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 50
+        fecha_inicio:
+          type: string
+          format: date
+        fecha_fin:
+          type: string
+          format: date
+        estatus:
+          $ref: '#/components/schemas/EstatusActivo'
+      required:
+        - nombre
+        - fecha_inicio
+        - fecha_fin
+      additionalProperties: false
+    PeriodoModificar:
+      type: object
+      properties: *id012
+      additionalProperties: false
+      minProperties: 1
+      description: Parcial. No se permite cambiar estatus aquí; utilizar /estatus.
+    Grupo:
+      type: object
+      properties:
+        grupo_id:
+          type: integer
+        clave_grupo:
+          type: string
+        nivel_id:
+          type: integer
+        maestro_id:
+          type: integer
+        campus_id:
+          type: integer
+        periodo_id:
+          type: integer
+        cupo_maximo:
+          type: integer
+        estatus:
+          $ref: '#/components/schemas/EstatusActivo'
+        fecha_cierre:
+          type: string
+          format: date-time
+          nullable: true
+        maestro:
+          type: object
+          properties: {}
+          additionalProperties: true
+          nullable: true
+        nivel:
+          type: object
+          properties: {}
+          additionalProperties: true
+          nullable: true
+        campus:
+          type: object
+          properties: {}
+          additionalProperties: true
+          nullable: true
+        periodo:
+          $ref: '#/components/schemas/Periodo'
+          nullable: true
+      additionalProperties: true
+    GrupoCrear:
+      type: object
+      properties: &id013
+        clave_grupo:
+          type: string
+          minLength: 1
+          maxLength: 30
+        nivel_id:
+          type: integer
+          minimum: 1
+        maestro_id:
+          type: integer
+          minimum: 1
+        campus_id:
+          type: integer
+          minimum: 1
+        periodo_id:
+          type: integer
+          minimum: 1
+        cupo_maximo:
+          type: integer
+          minimum: 1
+        estatus:
+          $ref: '#/components/schemas/EstatusActivo'
+      required:
+        - clave_grupo
+        - nivel_id
+        - maestro_id
+        - campus_id
+        - periodo_id
+        - cupo_maximo
+      additionalProperties: false
+    GrupoModificar:
+      type: object
+      properties: *id013
+      additionalProperties: false
+      minProperties: 1
+      description: Modificación parcial. El campo estatus debe cambiarse únicamente mediante /estatus.
+    Advertencia:
+      type: object
+      properties:
+        servicio:
+          type: string
+        codigo:
+          type: string
+        mensaje:
+          type: string
+      additionalProperties: true
+    Horario:
+      type: object
+      properties:
+        horario_id:
+          type: integer
+        grupo_id:
+          type: integer
+        salon_id:
+          type: integer
+        dia_semana:
+          type: string
+          enum:
+            - Lunes
+            - Martes
+            - Miércoles
+            - Jueves
+            - Viernes
+            - Sábado
+        hora_inicio:
+          type: string
+          example: 07:00
+        hora_fin:
+          type: string
+          example: 09:00
+      additionalProperties: true
+    HorarioCrear:
+      type: object
+      properties: &id014
+        grupo_id:
+          type: integer
+          minimum: 1
+        salon_id:
+          type: integer
+          minimum: 1
+        dia_semana:
+          type: string
+          enum:
+            - Lunes
+            - Martes
+            - Miércoles
+            - Jueves
+            - Viernes
+            - Sábado
+        hora_inicio:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$
+          example: 08:00
+          description: Hora local, no antes de 07:00
+        hora_fin:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$
+          example: '10:00'
+          description: Hora local, hasta 21:00 y mayor que inicio
+      required:
+        - grupo_id
+        - salon_id
+        - dia_semana
+        - hora_inicio
+        - hora_fin
+      additionalProperties: false
+    HorarioModificar:
+      type: object
+      properties: *id014
+      additionalProperties: false
+      minProperties: 1
+    Inscripcion:
+      type: object
+      properties:
+        inscripcion_id:
+          type: integer
+        alumno_id:
+          type: integer
+        grupo_id:
+          type: integer
+        fecha_inscripcion:
+          type: string
+          format: date-time
+        estatus:
+          $ref: '#/components/schemas/EstatusInscripcion'
+        semestre_al_inscribirse:
+          type: integer
+          nullable: true
+        calificacion_final:
+          type: number
+          nullable: true
+      additionalProperties: true
+    InscripcionCrear:
+      type: object
+      properties:
+        alumno_id:
+          type: integer
+          minimum: 1
+        grupo_id:
+          type: integer
+          minimum: 1
+        semestre_al_inscribirse:
+          type: integer
+          minimum: 1
+          maximum: 13
+          description: Obligatorio para alumno interno; null u omitido para externo
+          nullable: true
+      required:
+        - alumno_id
+        - grupo_id
+      additionalProperties: false
+    EstatusGrupoPeriodoCambiar:
+      type: object
+      properties:
+        estatus:
+          $ref: '#/components/schemas/EstatusActivo'
+      required:
+        - estatus
+      additionalProperties: false
+    EstatusInscripcionCambiar:
+      type: object
+      properties:
+        estatus:
+          type: string
+          enum:
+            - Inscrito
+            - En curso
+            - Baja
+          description: Aprobado y Reprobado son resultado de finalización; nunca se establecen manualmente
+      required:
+        - estatus
+      additionalProperties: false
+    CalificacionPut:
+      type: object
+      properties:
+        numero_unidad:
+          type: integer
+          minimum: 1
+          maximum: 10
+        calificacion:
+          type: number
+          minimum: 0
+          maximum: 100
+      required:
+        - numero_unidad
+        - calificacion
+      additionalProperties: false
+    CasillasUnidades:
+      type: object
+      properties:
+        U1:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        U2:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        U3:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        U4:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        U5:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        U6:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        U7:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        U8:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        U9:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        U10:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+      required:
+        - U1
+        - U2
+        - U3
+        - U4
+        - U5
+        - U6
+        - U7
+        - U8
+        - U9
+        - U10
+      additionalProperties: false
+    DetalleCalificaciones:
+      type: object
+      properties:
+        inscripcion_id:
+          type: integer
+        calificaciones:
+          $ref: '#/components/schemas/CasillasUnidades'
+        unidades_calificadas:
+          type: integer
+          minimum: 0
+          maximum: 10
+        promedio_actual:
+          type: number
+          nullable: true
+        calificacion_final_guardada:
+          type: number
+          nullable: true
+      required:
+        - inscripcion_id
+        - calificaciones
+        - unidades_calificadas
+        - promedio_actual
+      additionalProperties: true
+    CalificacionFinalIndividual:
+      type: object
+      properties:
+        inscripcion_id:
+          type: integer
+        calificacion_final:
+          type: number
+          nullable: true
+        promedio_actual:
+          type: number
+          nullable: true
+        unidades_calificadas:
+          type: integer
+        evaluacion_finalizada:
+          type: boolean
+      required:
+        - inscripcion_id
+        - calificacion_final
+        - promedio_actual
+        - unidades_calificadas
+        - evaluacion_finalizada
+      additionalProperties: false
+    NotaPorGrupo:
+      type: object
+      properties:
+        inscripcion_id:
+          type: integer
+        alumno_id:
+          type: integer
+        estatus:
+          $ref: '#/components/schemas/EstatusInscripcion'
+        calificaciones:
+          $ref: '#/components/schemas/CasillasUnidades'
+        unidades_calificadas:
+          type: integer
+        promedio_actual:
+          type: number
+          nullable: true
+        calificacion_final:
+          type: number
+          nullable: true
+      additionalProperties: true
+    CalificacionLista:
+      type: object
+      properties:
+        inscripcion_id:
+          type: integer
+        alumno_id:
+          type: integer
+        grupo_id:
+          type: integer
+        clave_grupo:
+          type: string
+        periodo_id:
+          type: integer
+        estatus:
+          $ref: '#/components/schemas/EstatusInscripcion'
+        unidades_calificadas:
+          type: integer
+        promedio_actual:
+          type: number
+          nullable: true
+        calificacion_final:
+          type: number
+          nullable: true
+        evaluacion_finalizada:
+          type: boolean
+      additionalProperties: true
+    AlumnoGrupo:
+      type: object
+      properties:
+        inscripcion_id:
+          type: integer
+        alumno_id:
+          type: integer
+        grupo_id:
+          type: integer
+        estatus_inscripcion:
+          $ref: '#/components/schemas/EstatusInscripcion'
+        fecha_inscripcion:
+          type: string
+          format: date-time
+        semestre_al_inscribirse:
+          type: integer
+          nullable: true
+        nombre:
+          type: string
+          nullable: true
+        apellido_paterno:
+          type: string
+          nullable: true
+        apellido_materno:
+          type: string
+          nullable: true
+        matricula:
+          type: string
+          nullable: true
+        tipo_alumno:
+          type: string
+          nullable: true
+        carrera:
+          type: string
+          nullable: true
+      additionalProperties: true
+    CierreAlumno:
+      type: object
+      properties:
+        inscripcion:
+          $ref: '#/components/schemas/Inscripcion'
+      required:
+        - inscripcion
+      additionalProperties: true
+    CierreGrupo:
+      type: object
+      properties:
+        grupo:
+          $ref: '#/components/schemas/Grupo'
+        procesadas:
+          type: integer
+        resultados:
+          type: array
+          items:
+            $ref: '#/components/schemas/Inscripcion'
+      additionalProperties: true
+    CierrePeriodo:
+      type: object
+      properties: {}
+      additionalProperties: true
+    RespuestaGrupo:
+      type: object
+      properties:
+        grupo:
+          $ref: '#/components/schemas/Grupo'
+        advertencias:
+          type: array
+          items:
+            $ref: '#/components/schemas/Advertencia'
+      required:
+        - grupo
+        - advertencias
+      additionalProperties: false
+    ListaGrupos:
+      type: object
+      properties:
+        grupos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Grupo'
+        total:
+          type: integer
+        pagina:
+          type: integer
+        limite:
+          type: integer
+        advertencias:
+          type: array
+          items:
+            $ref: '#/components/schemas/Advertencia'
+      required:
+        - grupos
+        - total
+        - pagina
+        - limite
+        - advertencias
+      additionalProperties: false
+    ListaInscripciones:
+      type: object
+      properties:
+        inscripciones:
+          type: array
+          items:
+            $ref: '#/components/schemas/Inscripcion'
+        total:
+          type: integer
+        pagina:
+          type: integer
+        limite:
+          type: integer
+      required:
+        - inscripciones
+        - total
+        - pagina
+        - limite
+      additionalProperties: false
+  responses: {}

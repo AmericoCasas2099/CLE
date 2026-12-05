@@ -1,13 +1,15 @@
 openapi: 3.0.3
 info:
   title: CLE - API del microservicio académico
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Documentación de los módulos de maestros y alumnos del Centro de Lenguas Extranjeras.
     Los usuarios son creados por el Administrador mediante usuarios-service.
     Las rutas /mi-perfil utilizan el usuario_id obtenido del campo sub del JWT.
     Las certificaciones y los catálogos académicos se documentarán al implementarse.
 servers:
+  - url: https://aircraft-sept-maker-mug.trycloudflare.com
+    description: Gateway de pruebas Cloudflare (URL temporal)
   - url: http://localhost:3002
     description: Desarrollo local
 security:

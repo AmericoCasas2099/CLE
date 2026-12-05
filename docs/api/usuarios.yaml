@@ -9,10 +9,10 @@ info:
 
     '
 servers:
-- url: https://aircraft-sept-maker-mug.trycloudflare.com
-  description: /health responde desde gateway Nginx
-- url: http://localhost:3001
-  description: Desarrollo local
+  - url: https://aircraft-sept-maker-mug.trycloudflare.com
+    description: Gateway de pruebas Cloudflare (URL temporal)
+  - url: http://localhost:3001
+    description: Desarrollo local
 tags:
 - name: Autenticación
 - name: Usuarios

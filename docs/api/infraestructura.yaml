@@ -1,0 +1,603 @@
+openapi: 3.0.3
+info:
+  title: CLE - Infraestructura Service API
+  version: 1.1.0
+  description: API de gestión de campus y salones del CLE. Documentada a partir del código de infraestructura-service.
+    Todas las rutas /api/v1 requieren JWT Bearer; las operaciones de escritura requieren rol Administrador.
+    El endpoint /health no requiere token.
+servers:
+- url: https://aircraft-sept-maker-mug.trycloudflare.com
+  description: Gateway de pruebas Cloudflare (URL temporal)
+- url: http://localhost:3003
+  description: Servicio local
+tags:
+- name: Campus
+  description: Gestión de campus
+- name: Salones
+  description: Gestión de salones
+- name: Estado
+  description: Comprobación de salud del servicio
+security:
+- bearerAuth: []
+paths:
+  /health:
+    get:
+      tags:
+      - Estado
+      summary: Comprobar salud de infraestructura-service
+      security: []
+      responses:
+        '200':
+          description: Servicio activo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  servicio:
+                    type: string
+                    example: infraestructura-service
+                  estado:
+                    type: string
+                    example: ok
+  /api/v1/campus:
+    get:
+      tags:
+      - Campus
+      summary: Listar campus
+      parameters:
+      - &id007
+        name: pagina
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+        description: Número de página
+      - &id008
+        name: limite
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 10
+        description: Registros por página
+      - &id009
+        name: estatus
+        in: query
+        schema:
+          $ref: '#/components/schemas/Estatus'
+      responses:
+        '200':
+          description: Listado paginado de campus
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaCampus'
+        '400': &id001
+          description: Datos inválidos, ID inválido o referencia inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: VALIDACION_ERROR
+                mensaje: Datos inválidos, ID inválido o referencia inválida
+        '401': &id002
+          description: Token ausente o inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: TOKEN_INVALIDO
+                mensaje: Token ausente o inválido
+        '500': &id003
+          description: Error interno
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: ERROR_INTERNO
+                mensaje: Error interno
+    post:
+      tags:
+      - Campus
+      summary: Registrar campus
+      description: Solo Administrador. El estatus inicial es Activo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CampusCrear'
+      responses:
+        '201':
+          description: Campus creado
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - campus
+                properties:
+                  campus:
+                    $ref: '#/components/schemas/Campus'
+        '400': *id001
+        '401': *id002
+        '403': &id004
+          description: Acceso denegado por rol
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: ACCESO_DENEGADO
+                mensaje: Acceso denegado por rol
+        '409': &id006
+          description: Nombre o registro duplicado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: REGISTRO_DUPLICADO
+                mensaje: Nombre o registro duplicado
+        '500': *id003
+  /api/v1/campus/{id}:
+    get:
+      tags:
+      - Campus
+      summary: Consultar campus por ID
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Identificador de campus
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+      responses:
+        '200':
+          description: Campus encontrado
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - campus
+                properties:
+                  campus:
+                    $ref: '#/components/schemas/Campus'
+        '400': *id001
+        '401': *id002
+        '404': &id005
+          description: Registro no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: REGISTRO_NO_ENCONTRADO
+                mensaje: Registro no encontrado
+        '500': *id003
+    patch:
+      tags:
+      - Campus
+      summary: Modificar campus
+      description: Solo Administrador. Se debe enviar al menos un campo.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Identificador de campus
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CampusModificar'
+      responses:
+        '200':
+          description: Campus actualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - campus
+                properties:
+                  campus:
+                    $ref: '#/components/schemas/Campus'
+        '400': *id001
+        '401': *id002
+        '403': *id004
+        '404': *id005
+        '409': *id006
+        '500': *id003
+  /api/v1/campus/{id}/estatus:
+    patch:
+      tags:
+      - Campus
+      summary: Cambiar estatus de campus
+      description: Solo Administrador. No cambia automáticamente el estatus de sus salones.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Identificador de campus
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CambioEstatus'
+      responses:
+        '200':
+          description: Estatus de campus actualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - campus
+                properties:
+                  campus:
+                    $ref: '#/components/schemas/Campus'
+        '400': *id001
+        '401': *id002
+        '403': *id004
+        '404': *id005
+        '500': *id003
+  /api/v1/salones:
+    get:
+      tags:
+      - Salones
+      summary: Listar salones
+      parameters:
+      - *id007
+      - *id008
+      - *id009
+      - name: campus_id
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: Listado paginado de salones
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaSalones'
+        '400': *id001
+        '401': *id002
+        '500': *id003
+    post:
+      tags:
+      - Salones
+      summary: Registrar salón
+      description: Solo Administrador. El campus debe existir y estar Activo; el salón se crea con estatus
+        Activo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SalonCrear'
+      responses:
+        '201':
+          description: Salón creado
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - salon
+                properties:
+                  salon:
+                    $ref: '#/components/schemas/Salon'
+        '400': *id001
+        '401': *id002
+        '403': *id004
+        '409': *id006
+        '500': *id003
+  /api/v1/salones/{id}:
+    get:
+      tags:
+      - Salones
+      summary: Consultar salón por ID
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Identificador de salón
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+      responses:
+        '200':
+          description: Salón encontrado
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - salon
+                properties:
+                  salon:
+                    $ref: '#/components/schemas/Salon'
+        '400': *id001
+        '401': *id002
+        '404': *id005
+        '500': *id003
+    patch:
+      tags:
+      - Salones
+      summary: Modificar salón
+      description: Solo Administrador. Si se cambia campus_id, el nuevo campus debe existir y estar Activo.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Identificador de salón
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SalonModificar'
+      responses:
+        '200':
+          description: Salón actualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - salon
+                properties:
+                  salon:
+                    $ref: '#/components/schemas/Salon'
+        '400': *id001
+        '401': *id002
+        '403': *id004
+        '404': *id005
+        '409': *id006
+        '500': *id003
+  /api/v1/salones/{id}/estatus:
+    patch:
+      tags:
+      - Salones
+      summary: Cambiar estatus de salón
+      description: Solo Administrador. Para activarlo, el campus asociado debe estar Activo.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Identificador de salón
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CambioEstatus'
+      responses:
+        '200':
+          description: Estatus de salón actualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - salon
+                properties:
+                  salon:
+                    $ref: '#/components/schemas/Salon'
+        '400': *id001
+        '401': *id002
+        '403': *id004
+        '404': *id005
+        '500': *id003
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token emitido por usuarios-service. Para POST y PATCH se requiere rol Administrador.
+  schemas:
+    Estatus:
+      type: string
+      enum:
+      - Activo
+      - Inactivo
+      example: Activo
+    Campus:
+      type: object
+      required:
+      - campus_id
+      - nombre
+      - ubicacion
+      - estatus
+      properties:
+        campus_id:
+          type: integer
+          example: 1
+        nombre:
+          type: string
+          example: Campus Centro
+        ubicacion:
+          type: string
+          example: Querétaro
+        estatus:
+          $ref: '#/components/schemas/Estatus'
+    CampusCrear:
+      type: object
+      additionalProperties: false
+      required:
+      - nombre
+      - ubicacion
+      properties: &id010
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Campus Centro
+        ubicacion:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: Querétaro
+    CampusModificar:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties: *id010
+    Salon:
+      type: object
+      required:
+      - salon_id
+      - campus_id
+      - nombre
+      - capacidad
+      - estatus
+      - campus_nombre
+      - campus_estatus
+      properties:
+        salon_id:
+          type: integer
+          example: 1
+        campus_id:
+          type: integer
+          example: 1
+        nombre:
+          type: string
+          example: A-101
+        capacidad:
+          type: integer
+          example: 30
+        estatus:
+          $ref: '#/components/schemas/Estatus'
+        campus_nombre:
+          type: string
+          example: Campus Centro
+        campus_estatus:
+          $ref: '#/components/schemas/Estatus'
+    SalonCrear:
+      type: object
+      additionalProperties: false
+      required:
+      - campus_id
+      - nombre
+      - capacidad
+      properties: &id011
+        campus_id:
+          type: integer
+          minimum: 1
+          example: 1
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 50
+          example: A-101
+        capacidad:
+          type: integer
+          minimum: 1
+          example: 30
+    SalonModificar:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties: *id011
+    CambioEstatus:
+      type: object
+      required:
+      - estatus
+      additionalProperties: false
+      properties:
+        estatus:
+          $ref: '#/components/schemas/Estatus'
+    ListaCampus:
+      type: object
+      required:
+      - campus
+      - total
+      - pagina
+      - limite
+      properties:
+        campus:
+          type: array
+          items:
+            $ref: '#/components/schemas/Campus'
+        total:
+          type: integer
+          example: 1
+        pagina:
+          type: integer
+          example: 1
+        limite:
+          type: integer
+          example: 10
+    ListaSalones:
+      type: object
+      required:
+      - salones
+      - total
+      - pagina
+      - limite
+      properties:
+        salones:
+          type: array
+          items:
+            $ref: '#/components/schemas/Salon'
+        total:
+          type: integer
+          example: 1
+        pagina:
+          type: integer
+          example: 1
+        limite:
+          type: integer
+          example: 10
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: string
+          example: VALIDACION_ERROR
+        mensaje:
+          type: string
+          example: Datos inválidos
+        detalles:
+          type: array
+          items:
+            type: object
+            properties:
+              campo:
+                type: string
+              mensaje:
+                type: string
+  responses: {}
