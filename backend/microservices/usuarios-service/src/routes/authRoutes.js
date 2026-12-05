@@ -21,5 +21,4 @@ router.post("/login", loginLimiter, validateMiddleware(loginSchema), authControl
 router.get("/perfil", authMiddleware, authController.perfil);
 router.put("/cambiar-password",authMiddleware,validateMiddleware(cambiarPasswordSchema),authController.cambiarPassword);
 router.patch("/perfil",authMiddleware,authController.actualizarCorreo);
-router.put("/cambiar-password",authMiddleware,authController.cambiarPassword);
 module.exports = router;
