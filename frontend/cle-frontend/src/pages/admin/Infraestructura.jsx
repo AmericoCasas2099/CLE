@@ -17,8 +17,22 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import api from '@/services/api'
+import { SelectorCampus } from '@/components/SelectorCampus'
 
 const MAX_ROOM_CAPACITY = 60
+
+function isUserAdmin() {
+  try {
+    const raw = localStorage.getItem('cle_user')
+    if (!raw) return false
+    const user = JSON.parse(raw)
+    const roleId = Number(user?.rol?.rol_id ?? user?.rol_id)
+    const roleName = String(user?.rol?.nombre ?? user?.rol ?? '').toLowerCase()
+    return roleId === 1 || roleName === 'administrador'
+  } catch {
+    return false
+  }
+}
 
 function extractApiError(err, fallback) {
   const data = err.response?.data
@@ -34,6 +48,8 @@ function extractApiError(err, fallback) {
 }
 
 export function Infraestructura({ initialCampusId = 'Todos' }) {
+  const isAdmin = isUserAdmin()
+
   const [campuses, setCampuses] = useState([])
   const [salones, setSalones] = useState([])
   const [selectedCampusId, setSelectedCampusId] = useState(initialCampusId)
@@ -43,7 +59,8 @@ export function Infraestructura({ initialCampusId = 'Todos' }) {
   const [loadError, setLoadError] = useState('')
   const [bannerMessage, setBannerMessage] = useState('')
 
-  // Modales independientes (CLE-184, CLE-185 y CLE-186)
+  // Modales independientes (CLE-297, CLE-184, CLE-185 y CLE-186)
+  const [editingCampus, setEditingCampus] = useState(null)
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [editingSalon, setEditingSalon] = useState(null)
   const [statusTargetSalon, setStatusTargetSalon] = useState(null)
@@ -86,7 +103,7 @@ export function Infraestructura({ initialCampusId = 'Todos' }) {
     consultarInfraestructura()
   }, [])
 
-  // Resumen por campus con salones asociados (CLE-182 · CA-01)
+  // Resumen por campus con salones asociados (CLE-106 · CA-01)
   const campusCards = campuses.map((c) => {
     const asociados = salones.filter((s) => Number(s.campus_id) === Number(c.campus_id))
     const activos = asociados.filter((s) => s.estatus === 'Activo')
@@ -113,6 +130,27 @@ export function Infraestructura({ initialCampusId = 'Todos' }) {
     const idStr = String(s.salon_id || '')
     return matchesCampus && (nombre.includes(q) || campusNombre.includes(q) || idStr.includes(q))
   })
+
+  // Guardar modificación de campus conservando asociaciones (CLE-297 · CA-04)
+  const handleCampusUpdated = (campusActualizado) => {
+    setCampuses((prev) =>
+      prev.map((c) =>
+        Number(c.campus_id) === Number(campusActualizado.campus_id) ? campusActualizado : c
+      )
+    )
+    setSalones((prev) =>
+      prev.map((s) =>
+        Number(s.campus_id) === Number(campusActualizado.campus_id)
+          ? { ...s, campus_nombre: campusActualizado.nombre }
+          : s
+      )
+    )
+    setEditingCampus(null)
+    setBannerMessage(
+      `Campus #${campusActualizado.campus_id} (${campusActualizado.nombre}) actualizado correctamente.`
+    )
+    consultarInfraestructura()
+  }
 
   const handleSalonSaved = (salonGuardado, isEdit) => {
     const campusObj = campuses.find(
@@ -182,18 +220,20 @@ export function Infraestructura({ initialCampusId = 'Todos' }) {
             Consultar
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setBannerMessage('')
-              setIsCreateOpen(true)
-            }}
-            disabled={campuses.length === 0}
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white shadow-xs transition-colors hover:bg-indigo-700 disabled:opacity-50"
-          >
-            <Plus className="size-4" />
-            Nuevo Salón
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setBannerMessage('')
+                setIsCreateOpen(true)
+              }}
+              disabled={campuses.length === 0}
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white shadow-xs transition-colors hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <Plus className="size-4" />
+              Nuevo Salón
+            </button>
+          )}
         </div>
       </div>
 
@@ -235,72 +275,111 @@ export function Infraestructura({ initialCampusId = 'Todos' }) {
         </div>
       ) : (
         <>
-          {/* TARJETAS DE CAMPUS DISPONIBLES (CLE-182 · CA-01) */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            {campusCards.map((c) => {
-              const isSelected = String(selectedCampusId) === String(c.campus_id)
-              const campusActivo = c.estatus === 'Activo'
+          {/* TARJETAS DE CAMPUS DISPONIBLES (CLE-106 y CLE-297) */}
+          {campusCards.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-200/80 bg-white px-6 py-12 text-center shadow-sm">
+              <div className="flex size-11 items-center justify-center rounded-xl bg-zinc-100 text-zinc-500">
+                <Building2 className="size-5" />
+              </div>
+              <h3 className="mt-3 text-sm font-semibold text-zinc-900">
+                Sin campus registrados
+              </h3>
+              <p className="mt-1 max-w-sm text-xs text-zinc-500">
+                No existen registros de campus en la base de datos por el momento.
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {campusCards.map((c) => {
+                const isSelected = String(selectedCampusId) === String(c.campus_id)
+                const campusActivo = c.estatus === 'Activo'
 
-              return (
-                <button
-                  key={c.campus_id}
-                  type="button"
-                  onClick={() =>
-                    setSelectedCampusId(isSelected ? 'Todos' : String(c.campus_id))
-                  }
-                  aria-pressed={isSelected}
-                  className={cn(
-                    'flex items-start gap-4 rounded-2xl border border-zinc-200/80 bg-white p-5 text-left shadow-sm transition-all hover:border-zinc-300',
-                    isSelected && 'border-indigo-400 ring-3 ring-indigo-500/10'
-                  )}
-                >
+                return (
                   <div
+                    key={c.campus_id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() =>
+                      setSelectedCampusId(isSelected ? 'Todos' : String(c.campus_id))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setSelectedCampusId(isSelected ? 'Todos' : String(c.campus_id))
+                      }
+                    }}
+                    aria-pressed={isSelected}
                     className={cn(
-                      'flex size-10 shrink-0 items-center justify-center rounded-lg ring-1',
-                      isSelected
-                        ? 'bg-indigo-50 text-indigo-600 ring-indigo-200'
-                        : 'bg-zinc-50 text-zinc-500 ring-zinc-200'
+                      'flex cursor-pointer items-start gap-4 rounded-2xl border border-zinc-200/80 bg-white p-5 text-left shadow-sm transition-all hover:border-zinc-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20',
+                      isSelected && 'border-indigo-400 ring-3 ring-indigo-500/10'
                     )}
                   >
-                    <Building2 className="size-5" />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-zinc-900">
-                        Campus {c.nombre}{' '}
-                        <span className="font-mono text-xs font-normal text-zinc-400">
-                          #{c.campus_id}
-                        </span>
-                      </p>
-                      <span
-                        className={cn(
-                          'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset',
-                          campusActivo
-                            ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
-                            : 'bg-zinc-100 text-zinc-600 ring-zinc-500/20'
-                        )}
-                      >
-                        {c.estatus}
-                      </span>
+                    <div
+                      className={cn(
+                        'flex size-10 shrink-0 items-center justify-center rounded-lg ring-1',
+                        isSelected
+                          ? 'bg-indigo-50 text-indigo-600 ring-indigo-200'
+                          : 'bg-zinc-50 text-zinc-500 ring-zinc-200'
+                      )}
+                    >
+                      <Building2 className="size-5" />
                     </div>
 
-                    <p className="mt-1 text-xs font-medium text-zinc-700">
-                      {c.salonesActivos} de {c.totalSalones} salones activos · {c.lugaresActivos}{' '}
-                      lugares disponibles
-                    </p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-zinc-900">
+                          Campus {c.nombre}{' '}
+                          <span className="font-mono text-xs font-normal text-zinc-400">
+                            #{c.campus_id}
+                          </span>
+                        </p>
 
-                    {c.ubicacion && (
-                      <p className="mt-1.5 flex items-start gap-1.5 text-xs text-zinc-500">
-                        <MapPin className="mt-0.5 size-3.5 shrink-0 text-zinc-400" />
-                        <span className="line-clamp-2">{c.ubicacion}</span>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={cn(
+                              'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset',
+                              campusActivo
+                                ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
+                                : 'bg-zinc-100 text-zinc-600 ring-zinc-500/20'
+                            )}
+                          >
+                            {c.estatus}
+                          </span>
+
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setBannerMessage('')
+                                setEditingCampus(c)
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-indigo-600"
+                            >
+                              <Pencil className="size-3" />
+                              Editar
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <p className="mt-1 text-xs font-medium text-zinc-700">
+                        {c.salonesActivos} de {c.totalSalones} salones activos · {c.lugaresActivos}{' '}
+                        lugares disponibles
                       </p>
-                    )}
+
+                      {c.ubicacion && (
+                        <p className="mt-1.5 flex items-start gap-1.5 text-xs text-zinc-500">
+                          <MapPin className="mt-0.5 size-3.5 shrink-0 text-zinc-400" />
+                          <span className="line-clamp-2">{c.ubicacion}</span>
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </button>
-              )
-            })}
-          </div>
+                )
+              })}
+            </div>
+          )}
 
           {/* LISTADO DE SALONES (CLE-183 · CA-02 y CA-05) */}
           <section className="overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-sm">
@@ -324,38 +403,17 @@ export function Infraestructura({ initialCampusId = 'Todos' }) {
                   />
                 </div>
 
-                <div className="inline-flex flex-wrap rounded-lg border border-zinc-200 bg-zinc-50 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedCampusId('Todos')}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors',
-                      selectedCampusId === 'Todos'
-                        ? 'bg-white text-zinc-900 shadow-2xs'
-                        : 'text-zinc-600 hover:text-zinc-900'
-                    )}
-                  >
-                    <span>Todos</span>
-                    <span className="text-[11px] text-zinc-400">{salones.length}</span>
-                  </button>
-
-                  {campusCards.map((c) => (
-                    <button
-                      key={c.campus_id}
-                      type="button"
-                      onClick={() => setSelectedCampusId(String(c.campus_id))}
-                      className={cn(
-                        'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors',
-                        String(selectedCampusId) === String(c.campus_id)
-                          ? 'bg-white text-zinc-900 shadow-2xs'
-                          : 'text-zinc-600 hover:text-zinc-900'
-                      )}
-                    >
-                      <span>Campus {c.nombre}</span>
-                      <span className="text-[11px] text-zinc-400">{c.totalSalones}</span>
-                    </button>
-                  ))}
-                </div>
+                <SelectorCampus
+                  variant="pills"
+                  value={selectedCampusId}
+                  onChange={setSelectedCampusId}
+                  campuses={campuses}
+                  includeAll
+                  totalAllCount={salones.length}
+                  countsByCampus={Object.fromEntries(
+                    campusCards.map((c) => [c.campus_id, c.totalSalones])
+                  )}
+                />
               </div>
             </div>
 
@@ -381,7 +439,7 @@ export function Infraestructura({ initialCampusId = 'Todos' }) {
                       <th className="px-5 py-2.5 font-medium">Campus</th>
                       <th className="w-60 px-5 py-2.5 font-medium">Capacidad</th>
                       <th className="px-5 py-2.5 font-medium">Estatus</th>
-                      <th className="px-5 py-2.5 text-right font-medium">Acciones</th>
+                      {isAdmin && <th className="px-5 py-2.5 text-right font-medium">Acciones</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100">
@@ -459,41 +517,43 @@ export function Infraestructura({ initialCampusId = 'Todos' }) {
                             </span>
                           </td>
 
-                          <td className="whitespace-nowrap px-5 py-3 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setBannerMessage('')
-                                  setEditingSalon(salon)
-                                }}
-                                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-indigo-600"
-                              >
-                                <Pencil className="size-3.5" />
-                                Editar
-                              </button>
+                          {isAdmin && (
+                            <td className="whitespace-nowrap px-5 py-3 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setBannerMessage('')
+                                    setEditingSalon(salon)
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-indigo-600"
+                                >
+                                  <Pencil className="size-3.5" />
+                                  Editar
+                                </button>
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setBannerMessage('')
-                                  setStatusTargetSalon({
-                                    ...salon,
-                                    campus_nombre: campusNombre,
-                                  })
-                                }}
-                                className={cn(
-                                  'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
-                                  isActivo
-                                    ? 'border-zinc-200 bg-white text-zinc-700 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700'
-                                    : 'border-emerald-200 bg-emerald-50/60 text-emerald-700 hover:bg-emerald-100'
-                                )}
-                              >
-                                <Power className="size-3.5" />
-                                {isActivo ? 'Inhabilitar' : 'Activar'}
-                              </button>
-                            </div>
-                          </td>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setBannerMessage('')
+                                    setStatusTargetSalon({
+                                      ...salon,
+                                      campus_nombre: campusNombre,
+                                    })
+                                  }}
+                                  className={cn(
+                                    'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
+                                    isActivo
+                                      ? 'border-zinc-200 bg-white text-zinc-700 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700'
+                                      : 'border-emerald-200 bg-emerald-50/60 text-emerald-700 hover:bg-emerald-100'
+                                  )}
+                                >
+                                  <Power className="size-3.5" />
+                                  {isActivo ? 'Inhabilitar' : 'Activar'}
+                                </button>
+                              </div>
+                            </td>
+                          )}
                         </tr>
                       )
                     })}
@@ -505,8 +565,18 @@ export function Infraestructura({ initialCampusId = 'Todos' }) {
         </>
       )}
 
+      {/* MODAL MODIFICACIÓN DE CAMPUS (CLE-297 · CLE-301 · CLE-302) */}
+      {isAdmin && editingCampus && (
+        <ModificarCampusModal
+          campus={editingCampus}
+          campuses={campuses}
+          onClose={() => setEditingCampus(null)}
+          onSuccess={handleCampusUpdated}
+        />
+      )}
+
       {/* MODAL REGISTRO DE SALÓN (CLE-184 · CA-03) */}
-      {isCreateOpen && (
+      {isAdmin && isCreateOpen && (
         <SalonFormModal
           campuses={campuses}
           salones={salones}
@@ -521,7 +591,7 @@ export function Infraestructura({ initialCampusId = 'Todos' }) {
       )}
 
       {/* MODAL MODIFICACIÓN DE SALÓN (CLE-185 · CA-03) */}
-      {editingSalon && (
+      {isAdmin && editingSalon && (
         <SalonFormModal
           campuses={campuses}
           salones={salones}
@@ -532,13 +602,182 @@ export function Infraestructura({ initialCampusId = 'Todos' }) {
       )}
 
       {/* MODAL CONFIRMAR INHABILITACIÓN / ACTIVACIÓN (CLE-186 · CA-04) */}
-      {statusTargetSalon && (
+      {isAdmin && statusTargetSalon && (
         <ConfirmarEstatusSalonModal
           salon={statusTargetSalon}
           onClose={() => setStatusTargetSalon(null)}
           onSuccess={handleEstatusChanged}
         />
       )}
+    </div>
+  )
+}
+
+function ModificarCampusModal({ campus, campuses, onClose, onSuccess }) {
+  const [nombre, setNombre] = useState(campus.nombre || '')
+  const [ubicacion, setUbicacion] = useState(campus.ubicacion || '')
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [apiError, setApiError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setApiError('')
+
+    const nextErrors = {}
+    const nombreLimpio = nombre.trim()
+    const ubicacionLimpia = ubicacion.trim()
+
+    // CA-03: Validación de campos obligatorios e inválidos
+    if (!nombreLimpio) {
+      nextErrors.nombre = 'El nombre del campus es obligatorio.'
+    } else if (nombreLimpio.length < 2 || nombreLimpio.length > 80) {
+      nextErrors.nombre = 'El nombre debe tener entre 2 y 80 caracteres.'
+    } else if (
+      campuses.some(
+        (c) =>
+          Number(c.campus_id) !== Number(campus.campus_id) &&
+          (c.nombre || '').trim().toLowerCase() === nombreLimpio.toLowerCase()
+      )
+    ) {
+      nextErrors.nombre = 'Ya existe otro campus registrado con ese nombre.'
+    }
+
+    if (!ubicacionLimpia) {
+      nextErrors.ubicacion = 'La ubicación del campus es obligatoria.'
+    } else if (ubicacionLimpia.length < 5 || ubicacionLimpia.length > 255) {
+      nextErrors.ubicacion = 'La ubicación debe tener entre 5 y 255 caracteres.'
+    }
+
+    setFieldErrors(nextErrors)
+    if (Object.keys(nextErrors).length > 0) return
+
+    const payload = {}
+    if (nombreLimpio !== (campus.nombre || '').trim()) payload.nombre = nombreLimpio
+    if (ubicacionLimpia !== (campus.ubicacion || '').trim()) payload.ubicacion = ubicacionLimpia
+
+    if (Object.keys(payload).length === 0) {
+      onClose()
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      const res = await api.patch(`/api/v1/campus/${campus.campus_id}`, payload, {
+        skipAuthRedirect: true,
+      })
+      const updated = res.data?.campus || res.data || {}
+
+      // CA-04: Conservar campus_id y asociaciones
+      onSuccess({
+        ...campus,
+        ...payload,
+        ...updated,
+        campus_id: campus.campus_id,
+      })
+    } catch (err) {
+      if (err.response?.status === 403) {
+        setApiError('Solo un administrador puede modificar la información de un campus.')
+      } else {
+        setApiError(extractApiError(err, 'No se pudieron guardar los cambios del campus.'))
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4 backdrop-blur-[1px]">
+      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xl">
+        <div className="flex items-start justify-between border-b border-zinc-200 px-6 py-4">
+          <div>
+            <h2 className="text-base font-semibold text-zinc-900">
+              Modificar Campus #{campus.campus_id}
+            </h2>
+            <p className="mt-0.5 text-xs text-zinc-500">
+              Estatus actual: <span className="font-medium text-zinc-700">{campus.estatus}</span> ·
+              Campos con <span className="font-semibold text-rose-600">*</span> obligatorios.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} noValidate>
+          <div className="space-y-4 px-6 py-5">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="campus-nombre" className="text-xs font-medium text-zinc-700">
+                Nombre del campus <span className="text-rose-600">*</span>
+              </label>
+              <input
+                id="campus-nombre"
+                autoFocus
+                placeholder="Ej. Norte"
+                value={nombre}
+                onChange={(e) => {
+                  setNombre(e.target.value)
+                  if (fieldErrors.nombre) setFieldErrors({ ...fieldErrors, nombre: '' })
+                }}
+                className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+              {fieldErrors.nombre && (
+                <p className="text-xs text-rose-600">{fieldErrors.nombre}</p>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="campus-ubicacion" className="text-xs font-medium text-zinc-700">
+                Ubicación / Dirección <span className="text-rose-600">*</span>
+              </label>
+              <textarea
+                id="campus-ubicacion"
+                rows={3}
+                placeholder="Ej. Avenida Tecnológico 282, 76000 Querétaro, Querétaro"
+                value={ubicacion}
+                onChange={(e) => {
+                  setUbicacion(e.target.value)
+                  if (fieldErrors.ubicacion) setFieldErrors({ ...fieldErrors, ubicacion: '' })
+                }}
+                className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+              {fieldErrors.ubicacion && (
+                <p className="text-xs text-rose-600">{fieldErrors.ubicacion}</p>
+              )}
+            </div>
+
+            {apiError && (
+              <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                <AlertCircle className="size-4 shrink-0" />
+                <span>{apiError}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 border-t border-zinc-200 bg-zinc-50 px-6 py-3.5">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={submitting}
+              className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {submitting && <Loader2 className="size-3.5 animate-spin" />}
+              Guardar Cambios
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   )
 }
@@ -678,29 +917,18 @@ function SalonFormModal({
 
         <form onSubmit={handleSubmit} noValidate>
           <div className="space-y-4 px-6 py-5">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="salon-campus" className="text-xs font-medium text-zinc-700">
-                Campus <span className="text-rose-600">*</span>
-              </label>
-              <select
-                id="salon-campus"
-                value={campusId}
-                onChange={(e) => {
-                  setCampusId(Number(e.target.value))
-                  if (fieldErrors.campus_id) setFieldErrors({ ...fieldErrors, campus_id: '' })
-                }}
-                className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-              >
-                {campuses.map((c) => (
-                  <option key={c.campus_id} value={c.campus_id}>
-                    {c.campus_id} · Campus {c.nombre} ({c.estatus})
-                  </option>
-                ))}
-              </select>
-              {fieldErrors.campus_id && (
-                <p className="text-xs text-rose-600">{fieldErrors.campus_id}</p>
-              )}
-            </div>
+            <SelectorCampus
+              id="salon-campus"
+              label="Campus"
+              required
+              value={campusId}
+              campuses={campuses}
+              error={fieldErrors.campus_id}
+              onChange={(val) => {
+                setCampusId(Number(val))
+                if (fieldErrors.campus_id) setFieldErrors({ ...fieldErrors, campus_id: '' })
+              }}
+            />
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">

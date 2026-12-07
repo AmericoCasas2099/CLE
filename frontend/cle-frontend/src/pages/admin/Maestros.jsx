@@ -46,6 +46,19 @@ function getEstatusInfo(m) {
   return { label: estatusNombre || 'Activo', isActivo: true }
 }
 
+function extractApiError(err, fallback) {
+  const data = err.response?.data
+  const apiError = data?.error
+  if (Array.isArray(apiError?.detalles) && apiError.detalles.length > 0) {
+    return apiError.detalles.map((d) => d.mensaje).join(' · ')
+  }
+  if (Array.isArray(data?.detalles) && data.detalles.length > 0) {
+    return data.detalles.map((d) => d.mensaje).join(' · ')
+  }
+  const msg = apiError?.mensaje || data?.mensaje || data?.detail
+  return typeof msg === 'string' ? msg : fallback
+}
+
 export function Maestros() {
   const [maestros, setMaestros] = useState([])
   const [loading, setLoading] = useState(true)
@@ -80,14 +93,8 @@ export function Maestros() {
 
       if (resUsuarios.status === 'rejected' && resMaestros.status === 'rejected') {
         const err = resMaestros.reason || resUsuarios.reason
-        const msg =
-          err?.response?.data?.mensaje ||
-          err?.response?.data?.error?.mensaje ||
-          err?.response?.data?.detail
         setError(
-          typeof msg === 'string'
-            ? msg
-            : 'No se pudo obtener el listado de maestros desde el servidor.'
+          extractApiError(err, 'No se pudo obtener el listado de maestros desde el servidor.')
         )
         setMaestros([])
         return
@@ -584,19 +591,6 @@ function ActualizarMaestroModal({ maestro, onClose, onSuccess }) {
     const telefonoLimpio = telefono.trim()
     const especialidadLimpia = especialidad.trim()
 
-    if (!nombreLimpio) {
-      setError('El nombre del maestro es obligatorio.')
-      return
-    }
-    if (!paternoLimpio) {
-      setError('El apellido paterno es obligatorio.')
-      return
-    }
-    if (telefonoLimpio && !/^[0-9]{10}$/.test(telefonoLimpio)) {
-      setError('El teléfono debe contener exactamente 10 dígitos numéricos.')
-      return
-    }
-
     setSubmitting(true)
     try {
       // Caso 1: La cuenta aún no tenía perfil en academico-service (POST /api/v1/maestros)
@@ -610,22 +604,18 @@ function ActualizarMaestroModal({ maestro, onClose, onSuccess }) {
           especialidad: especialidadLimpia || null,
         }
 
-        const resCreate = await api.post('/api/v1/maestros', createPayload)
+        const resCreate = await api.post('/api/v1/maestros', createPayload, {
+          skipAuthRedirect: true,
+        })
         const creado = resCreate.data?.maestro || resCreate.data || {}
         const nuevoMaestroId = creado.maestro_id
 
         if (nuevoMaestroId && estatus === 'Inactivo') {
-          try {
-            await api.patch(`/api/v1/maestros/${nuevoMaestroId}/estatus`, {
-              estatus: 'Inactivo',
-            })
-          } catch (estErr) {
-            if (estErr.response?.status === 400) {
-              await api.patch(`/api/v1/maestros/${nuevoMaestroId}/estatus`, {
-                estatus_id: 2,
-              })
-            }
-          }
+          await api.patch(
+            `/api/v1/maestros/${nuevoMaestroId}/estatus`,
+            { estatus: 'Inactivo' },
+            { skipAuthRedirect: true }
+          )
         }
 
         onSuccess(
@@ -639,13 +629,14 @@ function ActualizarMaestroModal({ maestro, onClose, onSuccess }) {
             telefono: telefonoLimpio || null,
             especialidad: especialidadLimpia || null,
             estatus,
+            estatus_id: estatus === 'Activo' ? 1 : 2,
           },
           true
         )
         return
       }
 
-      // Caso 2: El maestro ya existe -> PATCH /api/v1/maestros/:id (ModificarMaestro)
+      // Caso 2: El maestro ya existe -> PATCH /api/v1/maestros/:id
       const patchPayload = {}
       if (nombreLimpio !== initialNombre) patchPayload.nombre = nombreLimpio
       if (paternoLimpio !== initialApellidoPaterno) {
@@ -673,32 +664,29 @@ function ActualizarMaestroModal({ maestro, onClose, onSuccess }) {
       if (Object.keys(patchPayload).length > 0) {
         const resPatch = await api.patch(
           `/api/v1/maestros/${maestro.maestro_id}`,
-          patchPayload
+          patchPayload,
+          { skipAuthRedirect: true }
         )
         if (resPatch.data?.maestro) {
           actualizado = { ...actualizado, ...resPatch.data.maestro }
         }
       }
 
+      // PATCH /api/v1/maestros/:id/estatus recibe { estatus: "Activo" | "Inactivo" }
       if (cambioEstatus) {
-        let resEst
-        try {
-          resEst = await api.patch(`/api/v1/maestros/${maestro.maestro_id}/estatus`, {
-            estatus,
-          })
-        } catch (estErr) {
-          if (estErr.response?.status === 400) {
-            resEst = await api.patch(`/api/v1/maestros/${maestro.maestro_id}/estatus`, {
-              estatus_id: estatus === 'Activo' ? 1 : 2,
-            })
-          } else {
-            throw estErr
-          }
-        }
+        const resEst = await api.patch(
+          `/api/v1/maestros/${maestro.maestro_id}/estatus`,
+          { estatus },
+          { skipAuthRedirect: true }
+        )
         if (resEst?.data?.maestro) {
           actualizado = { ...actualizado, ...resEst.data.maestro }
         }
       }
+
+      const estatusFinal = actualizado.estatus ?? estatus
+      const estatusIdFinal =
+        actualizado.estatus_id ?? (estatusFinal === 'Activo' ? 1 : 2)
 
       onSuccess(
         {
@@ -708,25 +696,14 @@ function ActualizarMaestroModal({ maestro, onClose, onSuccess }) {
           apellido_materno: maternoLimpio || null,
           telefono: telefonoLimpio || null,
           especialidad: especialidadLimpia || null,
-          estatus,
+          estatus: estatusFinal,
+          estatus_id: estatusIdFinal,
         },
         false
       )
     } catch (err) {
-      const apiError = err.response?.data?.error
-      const detalle = Array.isArray(apiError?.detalles)
-        ? apiError.detalles.map((d) => d.mensaje).join(' · ')
-        : ''
-      const msg =
-        detalle ||
-        apiError?.mensaje ||
-        err.response?.data?.mensaje ||
-        err.response?.data?.detail
-
       setError(
-        typeof msg === 'string'
-          ? msg
-          : 'No se pudo actualizar la información del maestro.'
+        extractApiError(err, 'No se pudo actualizar la información del maestro.')
       )
     } finally {
       setSubmitting(false)
@@ -767,9 +744,11 @@ function ActualizarMaestroModal({ maestro, onClose, onSuccess }) {
                 type="text"
                 placeholder="Ej. Christopher"
                 value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
+                onChange={(e) => {
+                  setNombre(e.target.value)
+                  if (error) setError('')
+                }}
                 className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                required
               />
             </div>
 
@@ -783,9 +762,11 @@ function ActualizarMaestroModal({ maestro, onClose, onSuccess }) {
                   type="text"
                   placeholder="Ej. Vega"
                   value={apellidoPaterno}
-                  onChange={(e) => setApellidoPaterno(e.target.value)}
+                  onChange={(e) => {
+                    setApellidoPaterno(e.target.value)
+                    if (error) setError('')
+                  }}
                   className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                  required
                 />
               </div>
 
@@ -798,7 +779,10 @@ function ActualizarMaestroModal({ maestro, onClose, onSuccess }) {
                   type="text"
                   placeholder="Ej. Ángeles"
                   value={apellidoMaterno}
-                  onChange={(e) => setApellidoMaterno(e.target.value)}
+                  onChange={(e) => {
+                    setApellidoMaterno(e.target.value)
+                    if (error) setError('')
+                  }}
                   className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </div>
@@ -815,7 +799,10 @@ function ActualizarMaestroModal({ maestro, onClose, onSuccess }) {
                   type="text"
                   placeholder="Ej. Inglés"
                   value={especialidad}
-                  onChange={(e) => setEspecialidad(e.target.value)}
+                  onChange={(e) => {
+                    setEspecialidad(e.target.value)
+                    if (error) setError('')
+                  }}
                   className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
                 <datalist id="idiomas-cle-list">
@@ -832,10 +819,12 @@ function ActualizarMaestroModal({ maestro, onClose, onSuccess }) {
                 <input
                   id="maestro-tel"
                   type="tel"
-                  maxLength={10}
                   placeholder="4421234567"
                   value={telefono}
-                  onChange={(e) => setTelefono(e.target.value.replace(/\D/g, ''))}
+                  onChange={(e) => {
+                    setTelefono(e.target.value)
+                    if (error) setError('')
+                  }}
                   className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 font-mono text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </div>
@@ -848,7 +837,10 @@ function ActualizarMaestroModal({ maestro, onClose, onSuccess }) {
               <select
                 id="maestro-estatus"
                 value={estatus}
-                onChange={(e) => setEstatus(e.target.value)}
+                onChange={(e) => {
+                  setEstatus(e.target.value)
+                  if (error) setError('')
+                }}
                 className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
                 <option value="Activo">Activo</option>

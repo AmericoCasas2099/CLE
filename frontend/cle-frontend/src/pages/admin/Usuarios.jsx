@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   ShieldCheck,
   Presentation,
@@ -52,7 +53,22 @@ function formatFecha(isoString) {
   })
 }
 
+function extractApiError(err, fallback) {
+  const data = err.response?.data
+  const apiError = data?.error
+  if (Array.isArray(apiError?.detalles) && apiError.detalles.length > 0) {
+    return apiError.detalles.map((d) => d.mensaje).join(' · ')
+  }
+  if (Array.isArray(data?.detalles) && data.detalles.length > 0) {
+    return data.detalles.map((d) => d.mensaje).join(' · ')
+  }
+  const msg = apiError?.mensaje || data?.mensaje || data?.detail
+  return typeof msg === 'string' ? msg : fallback
+}
+
 export function Usuarios() {
+  const navigate = useNavigate()
+
   // Estado principal de Consulta y Paginación (GET /api/v1/usuarios)
   const [usuarios, setUsuarios] = useState([])
   const [total, setTotal] = useState(0)
@@ -84,20 +100,9 @@ export function Usuarios() {
       setTotal(Number(data.total ?? lista.length))
       setPagina(Number(data.pagina ?? targetPage))
     } catch (err) {
-      const status = err.response?.status
-      const msg =
-        err.response?.data?.mensaje ||
-        err.response?.data?.detail ||
-        err.response?.data?.error?.mensaje
-      if (status === 401 || status === 403) {
-        setListError('No tienes permisos o tu sesión expiró para consultar el listado.')
-      } else {
-        setListError(
-          typeof msg === 'string'
-            ? msg
-            : 'No se pudo obtener la lista de usuarios desde el servidor.'
-        )
-      }
+      setListError(
+        extractApiError(err, 'No se pudo obtener la lista de usuarios desde el servidor.')
+      )
     } finally {
       setLoadingList(false)
     }
@@ -128,11 +133,36 @@ export function Usuarios() {
     consultarUsuarios(1)
   }
 
- const handleUpdated = (usuarioActualizado, meta = {}) => {
+  const handleUpdated = (usuarioActualizado, meta = {}) => {
     setUsuarios((prev) =>
       prev.map((u) => (u.usuario_id === usuarioActualizado.usuario_id ? usuarioActualizado : u))
     )
     setEditingUser(null)
+
+    let isSelf = false
+    try {
+      const current = JSON.parse(localStorage.getItem('cle_user') || '{}')
+      const currentId = Number(current?.usuario_id ?? current?.id)
+      isSelf =
+        (!Number.isNaN(currentId) && currentId === Number(usuarioActualizado.usuario_id)) ||
+        (current?.correo &&
+          current.correo.toLowerCase() === (usuarioActualizado.correo || '').toLowerCase())
+    } catch {
+      isSelf = false
+    }
+
+    if (meta.passwordUpdated && isSelf) {
+      setBannerMessage(
+        `Contraseña actualizada para ${usuarioActualizado.correo}. Redirigiendo al inicio de sesión…`
+      )
+      setTimeout(() => {
+        localStorage.removeItem('cle_token')
+        localStorage.removeItem('cle_user')
+        navigate('/login', { replace: true })
+      }, 1800)
+      return
+    }
+
     setBannerMessage(
       `Usuario #${usuarioActualizado.usuario_id} (${usuarioActualizado.correo}) actualizado correctamente${
         meta.passwordUpdated ? ' · Contraseña actualizada' : ''
@@ -150,7 +180,7 @@ export function Usuarios() {
             Gestión de Usuarios
           </h1>
           <p className="mt-1 text-sm text-zinc-500">
-            Consulta las cuentas registradas ({total} en total), da de alta accesos o actualiza roles y estatus.
+            Consulta las cuentas registradas ({total} en total), da de alta accesos o actualiza roles, estatus y contraseñas.
           </p>
         </div>
 
@@ -412,19 +442,6 @@ function CrearUsuarioModal({ onClose, onSuccess }) {
     e.preventDefault()
     setError('')
 
-    if (!correo.trim() || !correo.includes('@')) {
-      setError('Ingresa un correo electrónico válido.')
-      return
-    }
-    if (password.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.')
-      return
-    }
-    if (password !== confirmPassword) {
-      setError('Las contraseñas no coinciden.')
-      return
-    }
-
     setSubmitting(true)
     try {
       const payload = {
@@ -433,7 +450,9 @@ function CrearUsuarioModal({ onClose, onSuccess }) {
         rol_id: Number(rolId),
       }
 
-      const res = await api.post('/api/v1/usuarios', payload)
+      const res = await api.post('/api/v1/usuarios', payload, {
+        skipAuthRedirect: true,
+      })
       const created = res.data?.usuario || res.data
       const rolObj = ROLES_DISPONIBLES.find((r) => r.id === Number(rolId))
 
@@ -445,16 +464,7 @@ function CrearUsuarioModal({ onClose, onSuccess }) {
         fecha_creacion: created?.fecha_creacion ?? new Date().toISOString(),
       })
     } catch (err) {
-      const status = err.response?.status
-      const msg =
-        err.response?.data?.mensaje ||
-        err.response?.data?.detail ||
-        err.response?.data?.error?.mensaje
-      if (status === 409) {
-        setError('Este correo ya está registrado.')
-      } else {
-        setError(typeof msg === 'string' ? msg : 'No se pudo crear el usuario.')
-      }
+      setError(extractApiError(err, 'No se pudo crear el usuario.'))
     } finally {
       setSubmitting(false)
     }
@@ -492,7 +502,6 @@ function CrearUsuarioModal({ onClose, onSuccess }) {
                 value={correo}
                 onChange={(e) => setCorreo(e.target.value)}
                 className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                required
               />
             </div>
 
@@ -505,11 +514,10 @@ function CrearUsuarioModal({ onClose, onSuccess }) {
                   <input
                     id="create-pass"
                     type={showPassword ? 'text' : 'password'}
-                    placeholder="Mín. 6 caracteres"
+                    placeholder="Contraseña"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white pl-3 pr-9 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                    required
                   />
                   <button
                     type="button"
@@ -532,7 +540,6 @@ function CrearUsuarioModal({ onClose, onSuccess }) {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                  required
                 />
               </div>
             </div>
@@ -615,6 +622,9 @@ function ActualizarUsuarioModal({ usuario, onClose, onSuccess }) {
   const [correo, setCorreo] = useState(initialCorreo)
   const [rolId, setRolId] = useState(initialRolId)
   const [estatusId, setEstatusId] = useState(initialEstatusId)
+
+  // Campos para PUT /api/v1/auth/cambiar-password
+  const [passwordActual, setPasswordActual] = useState('')
   const [nuevaPassword, setNuevaPassword] = useState('')
   const [confirmarPassword, setConfirmarPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -626,26 +636,11 @@ function ActualizarUsuarioModal({ usuario, onClose, onSuccess }) {
     setError('')
 
     const correoLimpio = correo.trim()
-    if (!correoLimpio || !correoLimpio.includes('@')) {
-      setError('Ingresa un correo electrónico válido.')
-      return
-    }
-
     const cambioCorreo = correoLimpio !== initialCorreo
     const cambioRol = Number(rolId) !== initialRolId
     const cambioEstatus = Number(estatusId) !== initialEstatusId
-    const cambioPassword = nuevaPassword.length > 0 || confirmarPassword.length > 0
-
-    if (cambioPassword) {
-      if (nuevaPassword.length < 6) {
-        setError('La nueva contraseña debe tener al menos 6 caracteres.')
-        return
-      }
-      if (nuevaPassword !== confirmarPassword) {
-        setError('Las contraseñas no coinciden.')
-        return
-      }
-    }
+    const cambioPassword =
+      passwordActual.length > 0 || nuevaPassword.length > 0 || confirmarPassword.length > 0
 
     if (!cambioCorreo && !cambioRol && !cambioEstatus && !cambioPassword) {
       onClose()
@@ -660,9 +655,11 @@ function ActualizarUsuarioModal({ usuario, onClose, onSuccess }) {
 
       // 1. Actualizar correo (PATCH /api/v1/usuarios/:id)
       if (cambioCorreo) {
-        const resCorreo = await api.patch(`/api/v1/usuarios/${usuario.usuario_id}`, {
-          correo: correoLimpio,
-        })
+        const resCorreo = await api.patch(
+          `/api/v1/usuarios/${usuario.usuario_id}`,
+          { correo: correoLimpio },
+          { skipAuthRedirect: true }
+        )
         if (resCorreo.data?.usuario) {
           ultimoUsuario = { ...ultimoUsuario, ...resCorreo.data.usuario }
         }
@@ -672,14 +669,18 @@ function ActualizarUsuarioModal({ usuario, onClose, onSuccess }) {
       if (cambioRol) {
         let resRol
         try {
-          resRol = await api.patch(`/api/v1/usuarios/${usuario.usuario_id}/rol`, {
-            rol_id: Number(rolId),
-          })
+          resRol = await api.patch(
+            `/api/v1/usuarios/${usuario.usuario_id}/rol`,
+            { rol_id: Number(rolId) },
+            { skipAuthRedirect: true }
+          )
         } catch (rolErr) {
           if (rolErr.response?.status === 400 && rolObj?.nombre) {
-            resRol = await api.patch(`/api/v1/usuarios/${usuario.usuario_id}/rol`, {
-              rol: rolObj.nombre,
-            })
+            resRol = await api.patch(
+              `/api/v1/usuarios/${usuario.usuario_id}/rol`,
+              { rol: rolObj.nombre },
+              { skipAuthRedirect: true }
+            )
           } else {
             throw rolErr
           }
@@ -693,14 +694,18 @@ function ActualizarUsuarioModal({ usuario, onClose, onSuccess }) {
       if (cambioEstatus) {
         let resEstatus
         try {
-          resEstatus = await api.patch(`/api/v1/usuarios/${usuario.usuario_id}/estatus`, {
-            estatus: estatusNombre,
-          })
+          resEstatus = await api.patch(
+            `/api/v1/usuarios/${usuario.usuario_id}/estatus`,
+            { estatus: estatusNombre },
+            { skipAuthRedirect: true }
+          )
         } catch (estErr) {
           if (estErr.response?.status === 400) {
-            resEstatus = await api.patch(`/api/v1/usuarios/${usuario.usuario_id}/estatus`, {
-              estatus_id: Number(estatusId),
-            })
+            resEstatus = await api.patch(
+              `/api/v1/usuarios/${usuario.usuario_id}/estatus`,
+              { estatus_id: Number(estatusId) },
+              { skipAuthRedirect: true }
+            )
           } else {
             throw estErr
           }
@@ -710,11 +715,14 @@ function ActualizarUsuarioModal({ usuario, onClose, onSuccess }) {
         }
       }
 
-      // 4. Actualizar contraseña (PATCH /api/v1/usuarios/:id/password)
+      // 4. Cambiar contraseña (PUT /api/v1/auth/cambiar-password)
       if (cambioPassword) {
-        await api.patch(
-          `/api/v1/usuarios/${usuario.usuario_id}/password`,
-          { password: nuevaPassword },
+        await api.put(
+          '/api/v1/auth/cambiar-password',
+          {
+            password_actual: passwordActual,
+            password_nueva: nuevaPassword,
+          },
           { skipAuthRedirect: true }
         )
       }
@@ -733,17 +741,7 @@ function ActualizarUsuarioModal({ usuario, onClose, onSuccess }) {
         { passwordUpdated: cambioPassword }
       )
     } catch (err) {
-      const apiError = err.response?.data?.error
-      const detalle = Array.isArray(apiError?.detalles)
-        ? apiError.detalles.map((d) => d.mensaje).join(' · ')
-        : ''
-      const msg =
-        detalle ||
-        apiError?.mensaje ||
-        err.response?.data?.mensaje ||
-        err.response?.data?.detail
-
-      setError(typeof msg === 'string' ? msg : 'No se pudieron guardar los cambios del usuario.')
+      setError(extractApiError(err, 'No se pudieron guardar los cambios del usuario.'))
     } finally {
       setSubmitting(false)
     }
@@ -758,7 +756,7 @@ function ActualizarUsuarioModal({ usuario, onClose, onSuccess }) {
               Actualizar Usuario #{usuario.usuario_id}
             </h2>
             <p className="mt-0.5 text-xs text-zinc-500">
-              Modifica correo, rol, estatus o asigna una nueva contraseña
+              Modifica correo, rol, estatus o cambia la contraseña de acceso
             </p>
           </div>
           <button
@@ -782,7 +780,6 @@ function ActualizarUsuarioModal({ usuario, onClose, onSuccess }) {
                 value={correo}
                 onChange={(e) => setCorreo(e.target.value)}
                 className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                required
               />
             </div>
 
@@ -819,7 +816,7 @@ function ActualizarUsuarioModal({ usuario, onClose, onSuccess }) {
               </div>
             </div>
 
-            {/* Cambio de contraseña opcional */}
+            {/* Cambio de contraseña (PUT /api/v1/auth/cambiar-password) */}
             <div className="space-y-3 border-t border-zinc-100 pt-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-zinc-700">
@@ -835,6 +832,23 @@ function ActualizarUsuarioModal({ usuario, onClose, onSuccess }) {
                 </button>
               </div>
 
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="edit-pass-actual" className="text-xs font-medium text-zinc-600">
+                  Contraseña actual
+                </label>
+                <input
+                  id="edit-pass-actual"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Ingresa la contraseña actual"
+                  value={passwordActual}
+                  onChange={(e) => {
+                    setPasswordActual(e.target.value)
+                    if (error) setError('')
+                  }}
+                  className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="edit-pass" className="text-xs font-medium text-zinc-600">
@@ -843,9 +857,12 @@ function ActualizarUsuarioModal({ usuario, onClose, onSuccess }) {
                   <input
                     id="edit-pass"
                     type={showPassword ? 'text' : 'password'}
-                    placeholder="Dejar vacío para conservar"
+                    placeholder="Nueva contraseña"
                     value={nuevaPassword}
-                    onChange={(e) => setNuevaPassword(e.target.value)}
+                    onChange={(e) => {
+                      setNuevaPassword(e.target.value)
+                      if (error) setError('')
+                    }}
                     className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                   />
                 </div>
@@ -859,7 +876,10 @@ function ActualizarUsuarioModal({ usuario, onClose, onSuccess }) {
                     type={showPassword ? 'text' : 'password'}
                     placeholder="Repite la nueva clave"
                     value={confirmarPassword}
-                    onChange={(e) => setConfirmarPassword(e.target.value)}
+                    onChange={(e) => {
+                      setConfirmarPassword(e.target.value)
+                      if (error) setError('')
+                    }}
                     className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                   />
                 </div>

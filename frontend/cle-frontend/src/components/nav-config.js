@@ -12,6 +12,7 @@ import {
   BookOpen,
   ShieldCheck,
   Presentation,
+  CalendarRange,
 } from 'lucide-react'
 
 export const BrandIcon = BookOpen
@@ -50,6 +51,7 @@ export const NAV_ADMIN = [
     items: [
       { label: 'Grupos', path: '/admin/grupos', icon: Users },
       { label: 'Horarios', path: '/admin/horarios', icon: CalendarClock },
+      { label: 'Periodos', path: '/admin/periodos', icon: CalendarRange },
       { label: 'Inscripciones', path: '/admin/inscripciones', icon: ClipboardList },
     ],
   },
@@ -66,6 +68,7 @@ export const NAV_MAESTRO = [
     label: 'DOCENCIA',
     items: [
       { label: 'Mis Grupos', path: '/maestros/grupos', icon: Users },
+      { label: 'Inscripciones', path: '/maestros/inscripciones', icon: ClipboardList },
       { label: 'Mi Horario', path: '/maestros/horario', icon: CalendarClock },
       { label: 'Mi Perfil', path: '/maestros/perfil', icon: UserCheck },
     ],

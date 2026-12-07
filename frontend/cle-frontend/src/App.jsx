@@ -10,6 +10,10 @@ import { Usuarios } from './pages/admin/Usuarios'
 import { Maestros } from './pages/admin/Maestros'
 import { Alumnos } from './pages/admin/Alumnos'
 import { Infraestructura } from '@/pages/admin/Infraestructura'
+import Periodos from '@/pages/admin/Periodos'
+import { Horarios } from '@/pages/admin/Horarios'
+import { Grupos } from '@/pages/admin/Grupos'
+import { Inscripciones } from '@/pages/admin/Inscripciones'
 
 function ModuloPendiente() {
   return (
@@ -21,6 +25,7 @@ function ModuloPendiente() {
     </div>
   )
 }
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -36,6 +41,10 @@ export default function App() {
             <Route path="/admin/alumnos" element={<Alumnos />} />
             <Route path="/admin/campus" element={<Infraestructura initialCampusId="Todos" />} />
             <Route path="/admin/salones" element={<Infraestructura initialCampusId="Todos" />} />
+            <Route path="/admin/periodos" element={<Periodos />} />
+            <Route path="/admin/horarios" element={<Horarios />} />
+            <Route path="/admin/grupos" element={<Grupos />} />
+            <Route path="/admin/inscripciones" element={<Inscripciones />} />
             <Route path="/admin/*" element={<ModuloPendiente />} />
           </Route>
         </Route>
@@ -44,6 +53,7 @@ export default function App() {
         <Route element={<ProtectedRoute allowedRoles={[2]} />}>
           <Route element={<AppShell />}>
             <Route path="/maestros/grupos" element={<MisGrupos />} />
+            <Route path="/maestros/inscripciones" element={<Inscripciones />} />
             <Route path="/maestros/horario" element={<MiHorario />} />
           </Route>
         </Route>
