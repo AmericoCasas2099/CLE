@@ -137,17 +137,28 @@ function getAuthIdentity() {
   }
 }
 
-function extractApiError(err, fallback) {
+function extractApiError(err, fallback, includeStatus = false) {
+  const status = err.response?.status
   const data = err.response?.data
   const apiError = data?.error
+
+  let message = fallback
   if (Array.isArray(apiError?.detalles) && apiError.detalles.length > 0) {
-    return apiError.detalles.map((d) => d.mensaje).join(' · ')
+    message = apiError.detalles.map((d) => d.mensaje).join(' · ')
+  } else if (Array.isArray(data?.detalles) && data.detalles.length > 0) {
+    message = data.detalles.map((d) => d.mensaje).join(' · ')
+  } else {
+    const rawMsg =
+      (typeof apiError === 'string' ? apiError : apiError?.mensaje) ||
+      data?.mensaje ||
+      data?.message ||
+      data?.detail
+    if (typeof rawMsg === 'string' && rawMsg.trim()) {
+      message = rawMsg
+    }
   }
-  if (Array.isArray(data?.detalles) && data.detalles.length > 0) {
-    return data.detalles.map((d) => d.mensaje).join(' · ')
-  }
-  const msg = apiError?.mensaje || data?.mensaje || data?.detail
-  return typeof msg === 'string' ? msg : fallback
+
+  return includeStatus && status ? `[HTTP ${status}] ${message}` : message
 }
 
 function getBadgeEstatusInscripcion(estatusRaw) {
@@ -275,7 +286,7 @@ export function Inscripciones() {
       if (estatusFilter !== 'Todos') baseFilterParams.estatus = estatusFilter
 
       if (isMaestro) {
-        // El backend exige siempre grupo_id cuando consulta un Maestro
+        // El backend exige grupo_id cuando consulta un Maestro
         const hasSelectedInPermitidos =
           grupoFilter !== 'Todos' &&
           gruposPermitidos.some((g) => Number(g.grupo_id) === Number(grupoFilter))
@@ -884,7 +895,15 @@ function DetalleInscripcionModal({ inscripcion, onClose }) {
                   {detalle.calificacion_final != null ? detalle.calificacion_final : 'Sin asentar'}
                 </dd>
               </div>
-              <div className="col-span-2 border-t border-zinc-200/80 pt-3">
+              <div>
+                <dt className="text-xs text-zinc-500">Semestre al inscribirse</dt>
+                <dd className="mt-0.5 font-mono font-medium text-zinc-900">
+                  {detalle.semestre_al_inscribirse != null
+                    ? `${detalle.semestre_al_inscribirse}°`
+                    : 'No aplica'}
+                </dd>
+              </div>
+              <div>
                 <dt className="text-xs text-zinc-500">Fecha de inscripción</dt>
                 <dd className="mt-0.5 text-xs font-medium text-zinc-700">
                   {formatFecha(detalle.fecha_inscripcion)}
@@ -918,12 +937,16 @@ function NuevaInscripcionModal({
 }) {
   const [grupoId, setGrupoId] = useState('')
   const [alumnoId, setAlumnoId] = useState('')
+  const [semestre, setSemestre] = useState('')
   const [incluirOtrosGrupos, setIncluirOtrosGrupos] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
   const misIds = new Set(misGrupos.map((g) => Number(g.grupo_id)))
   const otrosGrupos = todosGrupos.filter((g) => !misIds.has(Number(g.grupo_id)))
+  const alumnoSeleccionado =
+    alumnos.find((a) => Number(a.alumno_id) === Number(alumnoId)) || null
+  const esExterno = alumnoSeleccionado?.tipo_alumno === 'Externo'
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -934,7 +957,11 @@ function NuevaInscripcionModal({
       const payload = {
         grupo_id: grupoId !== '' ? Number(grupoId) : undefined,
         alumno_id: alumnoId !== '' ? Number(alumnoId) : undefined,
+        ...(!esExterno && semestre !== ''
+          ? { semestre_al_inscribirse: Number(semestre) }
+          : {}),
       }
+
       const res = await api.post('/api/v1/inscripciones', payload, {
         skipAuthRedirect: true,
       })
@@ -946,7 +973,7 @@ function NuevaInscripcionModal({
         estatus: created.estatus ?? 'Inscrito',
       })
     } catch (err) {
-      setError(extractApiError(err, 'No se pudo registrar la inscripción.'))
+      setError(extractApiError(err, 'No se pudo registrar la inscripción.', true))
     } finally {
       setSubmitting(false)
     }
@@ -1042,7 +1069,14 @@ function NuevaInscripcionModal({
                 id="ins-alumno"
                 value={alumnoId}
                 onChange={(e) => {
-                  setAlumnoId(e.target.value)
+                  const val = e.target.value
+                  setAlumnoId(val)
+                  const alum = alumnos.find((a) => Number(a.alumno_id) === Number(val))
+                  if (alum?.tipo_alumno === 'Externo') {
+                    setSemestre('')
+                  } else {
+                    setSemestre(alum?.semestre != null ? String(alum.semestre) : '')
+                  }
                   if (error) setError('')
                 }}
                 className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
@@ -1057,9 +1091,34 @@ function NuevaInscripcionModal({
               </select>
             </div>
 
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="ins-semestre" className="text-xs font-medium text-zinc-700">
+                Semestre al inscribirse{' '}
+                <span className="font-normal text-zinc-400">
+                  {esExterno
+                    ? '(no aplica para externos)'
+                    : '(requerido para alumnos internos)'}
+                </span>
+              </label>
+              <input
+                id="ins-semestre"
+                type="number"
+                min={1}
+                max={15}
+                disabled={esExterno}
+                placeholder={esExterno ? 'Sin semestre (Externo)' : 'Ej. 1, 5, 9…'}
+                value={semestre}
+                onChange={(e) => {
+                  setSemestre(e.target.value)
+                  if (error) setError('')
+                }}
+                className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-zinc-100 disabled:text-zinc-400"
+              />
+            </div>
+
             {error && (
-              <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
-                <AlertCircle className="size-4 shrink-0" />
+              <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                <AlertCircle className="mt-0.5 size-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
@@ -1095,35 +1154,69 @@ function ConfirmarBajaModal({ inscripcion, onClose, onSuccess }) {
   const handleConfirm = async () => {
     setSubmitting(true)
     setError('')
-    try {
-      let res
-      try {
-        res = await api.patch(
-          `/api/v1/inscripciones/${inscripcion.inscripcion_id}/estatus`,
+
+    const id = inscripcion.inscripcion_id
+    const intentos = [
+      () =>
+        api.patch(
+          `/api/v1/inscripciones/${id}/estatus`,
           { estatus: 'Baja' },
           { skipAuthRedirect: true }
-        )
-      } catch (errPatch) {
-        if (errPatch.response?.status === 404 || errPatch.response?.status === 405) {
-          res = await api.patch(
-            `/api/v1/inscripciones/${inscripcion.inscripcion_id}`,
-            { estatus: 'Baja' },
-            { skipAuthRedirect: true }
-          )
-        } else {
-          throw errPatch
+        ),
+      () =>
+        api.put(
+          `/api/v1/inscripciones/${id}/estatus`,
+          { estatus: 'Baja' },
+          { skipAuthRedirect: true }
+        ),
+      () =>
+        api.patch(
+          `/api/v1/inscripciones/${id}/cancelar`,
+          {},
+          { skipAuthRedirect: true }
+        ),
+      () =>
+        api.patch(
+          `/api/v1/inscripciones/${id}`,
+          { estatus: 'Baja' },
+          { skipAuthRedirect: true }
+        ),
+      () =>
+        api.delete(`/api/v1/inscripciones/${id}`, {
+          skipAuthRedirect: true,
+        }),
+    ]
+
+    try {
+      let res = null
+      let lastErr = null
+
+      for (const ejecutar of intentos) {
+        try {
+          res = await ejecutar()
+          lastErr = null
+          break
+        } catch (err) {
+          lastErr = err
+          const status = err.response?.status
+          // Solo probar ruta alternativa si el endpoint o método HTTP no existe
+          if (status !== 404 && status !== 405) {
+            throw err
+          }
         }
       }
+
+      if (lastErr) throw lastErr
 
       const updated = res?.data?.inscripcion || res?.data || {}
       onSuccess({
         ...inscripcion,
         ...updated,
-        inscripcion_id: inscripcion.inscripcion_id,
+        inscripcion_id: id,
         estatus: updated.estatus ?? 'Baja',
       })
     } catch (err) {
-      setError(extractApiError(err, 'No se pudo cancelar la inscripción.'))
+      setError(extractApiError(err, 'No se pudo cancelar la inscripción.', true))
     } finally {
       setSubmitting(false)
     }
@@ -1149,8 +1242,8 @@ function ConfirmarBajaModal({ inscripcion, onClose, onSuccess }) {
             </p>
 
             {error && (
-              <div className="mt-3 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
-                <AlertCircle className="size-4 shrink-0" />
+              <div className="mt-3 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                <AlertCircle className="mt-0.5 size-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}

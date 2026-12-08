@@ -14,6 +14,7 @@ import Periodos from '@/pages/admin/Periodos'
 import { Horarios } from '@/pages/admin/Horarios'
 import { Grupos } from '@/pages/admin/Grupos'
 import { Inscripciones } from '@/pages/admin/Inscripciones'
+import { Calificaciones } from '@/pages/maestro/Calificaciones'
 
 function ModuloPendiente() {
   return (
@@ -45,6 +46,7 @@ export default function App() {
             <Route path="/admin/horarios" element={<Horarios />} />
             <Route path="/admin/grupos" element={<Grupos />} />
             <Route path="/admin/inscripciones" element={<Inscripciones />} />
+            <Route path="/admin/calificaciones" element={<Calificaciones />} />
             <Route path="/admin/*" element={<ModuloPendiente />} />
           </Route>
         </Route>
@@ -55,6 +57,7 @@ export default function App() {
             <Route path="/maestros/grupos" element={<MisGrupos />} />
             <Route path="/maestros/inscripciones" element={<Inscripciones />} />
             <Route path="/maestros/horario" element={<MiHorario />} />
+            <Route path="/maestros/calificaciones" element={<Calificaciones />} />
           </Route>
         </Route>
 
@@ -62,6 +65,7 @@ export default function App() {
         <Route element={<ProtectedRoute allowedRoles={[3]} />}>
           <Route element={<AppShell />}>
             <Route path="/alumnos/mitablero" element={<MiTablero />} />
+            <Route path="/alumnos/calificaciones" element={<Calificaciones />} />
           </Route>
         </Route>
 

@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Presentation,
   CalendarRange,
+  Award,
 } from 'lucide-react'
 
 export const BrandIcon = BookOpen
@@ -44,6 +45,7 @@ export const NAV_ADMIN = [
       { label: 'Niveles', path: '/admin/niveles', icon: BarChart3 },
       { label: 'Maestros', path: '/admin/maestros', icon: UserCheck },
       { label: 'Alumnos', path: '/admin/alumnos', icon: GraduationCap },
+      { label: 'Calificaciones', path: '/admin/calificaciones', icon: Award },
     ],
   },
   {
@@ -58,7 +60,6 @@ export const NAV_ADMIN = [
   {
     label: 'Usuarios',
     items: [
-      { label: 'Mi Perfil', path: '/docente/perfil', icon: UserCheck },
     ],
   },
 ]
@@ -70,7 +71,7 @@ export const NAV_MAESTRO = [
       { label: 'Mis Grupos', path: '/maestros/grupos', icon: Users },
       { label: 'Inscripciones', path: '/maestros/inscripciones', icon: ClipboardList },
       { label: 'Mi Horario', path: '/maestros/horario', icon: CalendarClock },
-      { label: 'Mi Perfil', path: '/maestros/perfil', icon: UserCheck },
+      { label: 'Calificaciones', path: '/maestros/calificaciones', icon: Award },
     ],
   },
 ]
@@ -80,7 +81,7 @@ export const NAV_ALUMNO = [
     label: 'ESTUDIANTE',
     items: [
       { label: 'Mi Horario', path: '/alumnos/mitablero', icon: CalendarClock },
-      { label: 'Mi Perfil', path: '/alumnos/perfil', icon: GraduationCap },
+      { label: 'Calificaciones', path: '/alumnos/calificaciones', icon: Award },
     ],
   },
 ]
